@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0-windows7.0": {
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
+      },
+      "QRCoder": {
+        "type": "Direct",
+        "requested": "[1.10.0, )",
+        "resolved": "1.10.0",
+        "contentHash": "y8TWCkL9pa0vQs/kPxqc/SRhhjIUicgI4qtqKiYF4lQgw8+BDyysTZtTddGrrYT4A4gF9W3wk5QBXvPgwgFiKQ=="
+      }
+    },
+    "net10.0-windows7.0/win-x64": {}
+  }
+}

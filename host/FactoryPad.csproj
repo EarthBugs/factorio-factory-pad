@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <Product>掌上工厂 · FactoryPad</Product>
+    <Authors>EarthBugs</Authors>
+    <ApplicationIcon>FactoryPad.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeFrameworkVersion Condition="'$(SelfContained)' == 'true'">10.0.16</RuntimeFrameworkVersion>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <PathMap>$(MSBuildProjectDirectory)=/_/FactoryPad/host</PathMap>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FactoryPad.Checks" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="QRCoder" Version="1.10.0" />
+    <EmbeddedResource Include="../web/*.*" LogicalName="Web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../LICENSE" LogicalName="Licenses/FactoryPad.txt" />
+    <EmbeddedResource Include="$(NuGetPackageRoot)/qrcoder/1.10.0/LICENSE.txt" LogicalName="Licenses/QRCoder.txt" />
+    <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)/LICENSE.TXT" LogicalName="Licenses/DotNet.txt" />
+    <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)/THIRD-PARTY-NOTICES.TXT" LogicalName="Licenses/DotNet-Notices.txt" />
+    <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.aspnetcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)/THIRD-PARTY-NOTICES.TXT" LogicalName="Licenses/AspNet-Notices.txt" />
+    <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.windowsdesktop.app.runtime.win-x64/$(RuntimeFrameworkVersion)/LICENSE" LogicalName="Licenses/WindowsDesktop.txt" />
+  </ItemGroup>
+</Project>

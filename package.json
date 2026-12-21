@@ -1,0 +1,24 @@
+{
+  "name": "factory-pad-checks",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser tests and development tools for FactoryPad",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "test": "node --test tests/gestures.test.mjs",
+    "check:web": "node tests/access.mjs && node tests/layout.mjs",
+    "format": "prettier --write web/*.js web/*.html web/*.css tests/*.mjs tools/*.mjs"
+  },
+  "prettier": {
+    "printWidth": 110,
+    "trailingComma": "es5"
+  },
+  "devDependencies": {
+    "playwright-core": "1.62.0",
+    "prettier": "3.10.3"
+  }
+}

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#10171d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>掌上工厂 · FactoryPad</title>
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main id="pair">
+      <section class="panel">
+        <div class="brand">
+          <img alt="" src="/logo.svg" /><span>FACTORYPAD</span><button class="lang" data-language>EN</button>
+        </div>
+        <h1>连接掌上工厂</h1>
+        <p>输入游戏电脑上显示的 8 位配对码。</p>
+        <form id="login">
+          <input
+            id="code"
+            aria-label="配对码"
+            inputmode="numeric"
+            type="text"
+            autocomplete="one-time-code"
+            maxlength="10"
+            placeholder="0000  0000"
+            spellcheck="false"
+            required
+          />
+          <div class="choice">
+            <button type="button" data-mode="touch"><i data-icon="phone"></i>触屏</button
+            ><button type="button" data-mode="desktop"><i data-icon="mouse"></i>键鼠</button>
+          </div>
+          <button id="join" class="primary" type="submit">连接游戏 <i data-icon="arrow"></i></button>
+          <div id="message" role="status"></div>
+        </form>
+        <small><i data-icon="link"></i>仅在可信的家庭网络中连接</small>
+      </section>
+    </main>
+    <main id="player" hidden>
+      <header>
+        <div class="identity"><img alt="" src="/logo.svg" /><span>掌上工厂</span></div>
+        <span id="dot"></span><strong id="tool">正在连接</strong>
+        <span id="performance"></span>
+        <button data-do="fit" aria-label="切换铺满或完整画面" title="铺满 / 完整">
+          <i data-icon="fit"></i>
+        </button>
+        <button data-do="fullscreen" aria-label="全屏" title="全屏"><i data-icon="full"></i></button>
+        <button data-do="menu" aria-label="设置与手势" title="设置与手势"><i data-icon="menu"></i></button>
+      </header>
+      <section id="stage">
+        <canvas id="screen" aria-label="异星工厂实时画面" tabindex="0"></canvas>
+        <div id="feedback" hidden></div>
+        <canvas id="lens" width="224" height="224" aria-hidden="true" hidden></canvas>
+        <aside id="zoom">
+          <button data-do="zoomIn" aria-label="放大"><i data-icon="plus"></i></button>
+          <button data-do="zoomOut" aria-label="缩小"><i data-icon="minus"></i></button>
+        </aside>
+        <aside id="wires" hidden>
+          <button data-do="redWire" aria-label="红线" title="红线">
+            <i data-icon="wire"></i><span>红线</span>
+          </button>
+          <button data-do="greenWire" aria-label="绿线" title="绿线">
+            <i data-icon="wire"></i><span>绿线</span>
+          </button>
+        </aside>
+        <div id="toast" role="status" hidden></div>
+        <div id="cover">
+          <div class="prompt">
+            <i data-icon="link"></i>
+            <h2 id="reason">正在连接游戏</h2>
+            <p id="hint"></p>
+            <div class="actions">
+              <button data-do="map" id="enterMap" class="primary" hidden>打开地图</button>
+              <button data-do="resume" hidden>返回游戏</button
+              ><button data-do="unpause" hidden>解除暂停</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <nav id="tools" aria-label="建造工具栏"></nav>
+      <nav id="panelTools" aria-label="机器操作" hidden>
+        <button data-panel="back"><i data-icon="back"></i><span>返回</span></button>
+        <button data-panel="right"><i data-icon="rightBtn"></i><span>右键</span></button>
+        <button data-panel="middle"><i data-icon="mouse"></i><span>中键</span></button>
+        <button data-panel="shift"><strong>⇧</strong><span>Shift</span></button>
+        <button data-panel="ctrl"><strong>⌃</strong><span>Ctrl</span></button>
+        <button data-panel="up"><i data-icon="up"></i><span>上滚</span></button>
+        <button data-panel="down"><i data-icon="down"></i><span>下滚</span></button>
+        <button data-panel="number"><strong>123</strong><span>数值</span></button>
+        <button data-panel="accept"><i data-icon="tick"></i><span>回车</span></button>
+        <button data-panel="clear"><i data-icon="x"></i><span>放下</span></button>
+      </nav>
+      <div id="shade" hidden>
+        <section id="numberPad" class="sheet" hidden>
+          <div class="heading">
+            <h2>输入数值</h2>
+            <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+          </div>
+          <p>先在游戏里点选数字框，再写入数值。</p>
+          <output id="numberValue">0</output>
+          <div id="digits"></div>
+          <div class="actions">
+            <button id="erase">清空</button><button class="primary" id="writeValue">写入</button>
+          </div>
+        </section>
+        <section id="catalog" class="sheet" hidden>
+          <div class="heading">
+            <h2>建造虚影</h2>
+            <button data-do="picker" id="picker" title="打开游戏原版物品框">
+              <i data-icon="grid"></i>原版 E</button
+            ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+          </div>
+          <div class="search">
+            <i data-icon="search"></i
+            ><input
+              id="search"
+              type="search"
+              placeholder="搜索中文名或物品 ID"
+              autocomplete="off"
+              aria-label="搜索建筑"
+            />
+          </div>
+          <div id="groups"></div>
+          <div id="items" role="list"></div>
+        </section>
+        <section id="settings" class="sheet" hidden>
+          <div class="heading">
+            <h2>画面与操作</h2>
+            <button class="lang" data-language>EN</button
+            ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+          </div>
+          <div class="choice" id="quality">
+            <button data-quality="smooth">流畅</button><button data-quality="balanced">均衡</button
+            ><button data-quality="detail">高清</button>
+          </div>
+          <div id="touchHelp">
+            <dl>
+              <dt>单指拖动</dt>
+              <dd>平移地图，手里有物品时也一样</dd>
+              <dt>双指捏合</dt>
+              <dd>以两指中间为中心缩放</dd>
+              <dt>轻点</dt>
+              <dd>左键单击，选中物品后放虚影</dd>
+              <dt>长按再拖</dt>
+              <dd>按住左键，连续放置或框选</dd>
+              <dt>复制 / 剪切</dt>
+              <dd>选工具后长按框选，再轻点粘贴</dd>
+              <dt>拆除</dt>
+              <dd>先点拆除，再轻点或长按框选。点取消退出</dd>
+              <dt>机器</dt>
+              <dd>空手点机器打开。双指缩放面板，单指平移。右键、中键和组合键只用一次。</dd>
+              <dt>接线</dt>
+              <dd>选红线或绿线，依次点两个端点。点取消放下，再打开机器改信号条件。</dd>
+            </dl>
+            <label class="range"
+              >长按时间 <input type="range" min="240" max="650" step="10" id="hold" value="350" /><output
+                id="delay"
+                >350 ms</output
+              ></label
+            >
+            <label class="range lens-option"
+              ><input type="checkbox" id="magnify" checked />长按时放大手指遮住的位置</label
+            >
+            <button data-do="escape" class="wide">返回 / Esc</button>
+          </div>
+          <div id="desktopHelp">
+            <p>使用游戏原本的键盘和鼠标。滚轮缩放，按 M 打开地图。浏览器保留部分系统快捷键。</p>
+            <button data-do="escape" class="wide">发送 Esc</button>
+          </div>
+          <p id="streamInfo"></p>
+          <div class="actions">
+            <button data-do="switch" id="switch"></button
+            ><button data-do="leave" class="warn">断开连接</button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

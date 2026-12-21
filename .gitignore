@@ -1,0 +1,9 @@
+agent/temp/
+dist/
+**/bin/
+**/obj/
+.vs/
+node_modules/
+*.user
+*.log
+*.pdb

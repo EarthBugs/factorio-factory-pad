@@ -1,0 +1,9 @@
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 2026-12-21
+  Features:
+    - Connect to the Windows companion from a browser on the same LAN.
+    - Pan and pinch in remote view, select ghost items by localised name, and use native editing tools.
+    - Connect red and green wires, edit circuit conditions, change recipes and manage item requests in native machine panels.
+    - Use the game's keyboard and mouse controls from another computer.
+    - Control is limited to single-player games. Run /factory-pad for setup instructions.
