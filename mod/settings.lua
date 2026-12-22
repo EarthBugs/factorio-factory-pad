@@ -1,0 +1,22 @@
+-- The Windows host is authoritative when a single-player game connects.
+data:extend{{
+  type="bool-setting",
+  name="factory-pad-show-button",
+  setting_type="runtime-per-user",
+  order="0",
+  default_value=true
+},{
+  type="bool-setting",
+  name="factory-pad-require-pairing-code",
+  setting_type="runtime-per-user",
+  order="a",
+  default_value=true
+},{
+  type="string-setting",
+  name="factory-pad-subnet-exemptions",
+  setting_type="runtime-per-user",
+  order="b",
+  default_value="",
+  allow_blank=true,
+  auto_trim=true
+}}

@@ -6,7 +6,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>掌上工厂 · FactoryPad</Product>
     <Authors>EarthBugs</Authors>
     <ApplicationIcon>FactoryPad.ico</ApplicationIcon>
@@ -20,6 +20,9 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FactoryPad.Checks" />
+    <Compile Include="../companion/Pairing.cs" Link="Pairing.cs" />
+    <Compile Include="../companion/Target.cs" Link="Target.cs" />
+    <Compile Include="../companion/SubnetExemptions.cs" Link="SubnetExemptions.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <EmbeddedResource Include="../web/*.*" LogicalName="Web/%(Filename)%(Extension)" />

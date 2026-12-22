@@ -1,4 +1,40 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.0
+Date: 2026-12-22
+  Features:
+    - Optional sign-in helper for sharing from a single-player game. The FactoryPad button shows the URL, QR code, pairing and connection status. Steam launch instructions are in per-player settings.
+    - A single Windows PowerShell script now hosts both Simple and Stream modes. Video capture starts only on request.
+    - Toggle pairing codes with P in the Windows script or in per-player mod settings while connected. The host remembers the setting locally. Pairing is required by default.
+    - Allow additional private IPv4 subnets from the script's N menu or the game's per-player mod settings. The list is saved on the host and uses the existing pairing rule.
+    - Touch-only devices enter Simple mode. With a keyboard and mouse, choose Simple or Stream. Pan the independent map with WASD or left drag, zoom around the pointer and press Esc to go back.
+    - See items move and stop on both belt lanes in Simple mode. Only exposed sections in live view are sampled. Chart zoom stops the updates. Map and icon transfers leave room for taps on slow connections.
+    - Pull up the tool drawer or slide it in from the right in landscape. Use and edit the top quickbar row in Factorio. Linked blueprints open as previews.
+    - Tap feedback uses yellow corners aligned to tiles and building footprints. The magnifier shows preview objects over existing buildings.
+    - Added touch-friendly statistics, research queues, item group filters and fixed quantity inputs.
+    - Hold or right-click to start a tile selection. Add or subtract tiles, resize a box with eight handles and review counts before copying, cutting, upgrading or removing. Show upgrade targets in details.
+    - Save selections to the backpack or nested blueprint books. Open a book, preview a blueprint or use its active page without consuming the original.
+    - Tap another machine to switch the open drawer in place. Select a slot to see its logistic stock, supply and outstanding demand.
+    - Move and rotate a grid-aligned blueprint preview before placing its ghosts. A long press marks right-click targets for review.
+    - Keep blocked blueprint previews, show obstacles and offer a Shift retry. Mark removable nature for clearance and skip building conflicts. Report new, matching and skipped objects.
+    - Open machine and ghost drawers to choose recipes, manage robot orders and connect wires. Configure requester chests, roboports, combinators and speakers.
+    - Separate circuit and logistic connections. Choose input and output wires independently and set separate conditions for the two networks.
+    - Inspect circuit signals, logistics stock, provider counts and outstanding requests on the map.
+    - Switch between unlocked planets and friendly space platforms, locate player alerts and toggle ALT overlays or flying robots.
+    - Tap electric poles for network satisfaction, production and storage. Connect copper wires and inspect red or green signals at individual ports.
+    - Set inserter pickup and drop positions with Bob's Adjustable Inserters, or rotate both ends together with vanilla controls. Mark hand and belt items for robot collection.
+    - Edit chest request groups, inspect trash slots and compare decider conditions and outputs with the live signals on each wire.
+    - Use the map with the game in the background. The Windows app also offers optional video on phones.
+  Changes:
+    - Keep chart and detailed terrain caches separate. Move drawers without resizing the map on each touch event.
+    - Keep drawers open while navigating the map. In landscape, use the left title bar or drag right past the first column to close.
+    - Show slot actions below the selected row. Check slot limits in the game and accept only one module per module slot.
+    - Reuse item icons when switching groups in the same picker.
+    - Added press animations and more item, building and signal icons.
+    - Read supported item icons from the host's Factorio installation on demand. Redrew buildings, trains, tracks, rail signals, fish, power poles and pipes.
+    - Lowered belt contrast, corrected motion and turns, and reduced the work needed to move and zoom the detailed map.
+    - Group machine controls by function. Mouse users can scroll vertically through a single column in landscape.
+    - Use H.264 through an existing FFmpeg installation on compatible PCs and browsers, with JPEG fallback.
+---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-12-21
   Features:

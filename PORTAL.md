@@ -1,27 +1,39 @@
 # FactoryPad · 掌上工厂
 
-[下载 Windows 主机程序 / Download the Windows companion](https://github.com/EarthBugs/factorio-factory-pad/releases/latest/download/FactoryPad.exe) · [使用说明和源码 / Setup and source](https://github.com/EarthBugs/factorio-factory-pad)
+[Windows 合集 / Windows bundle](https://github.com/EarthBugs/factorio-factory-pad/releases/download/v0.2.0/FactoryPad-Windows_0.2.0.zip) · [只下载脚本 / Host script](https://github.com/EarthBugs/factorio-factory-pad/releases/download/v0.2.0/Start-FactoryPad.ps1) · [桌面版 / Desktop app](https://github.com/EarthBugs/factorio-factory-pad/releases/download/v0.2.0/FactoryPad.exe) · [说明和源码 / Setup and source](https://github.com/EarthBugs/factorio-factory-pad)
 
-手机打开浏览器，就能在局域网里看正在运行的工厂，拖动地图、放置虚影、框选复制和拆除。缩小看原版色块地图，放大看有视野的工厂实景。点开机器能改配方、设信号和安排物品送取。也可以在另一台电脑上使用键盘和鼠标，操作同一个游戏窗口。
+在同一局域网用手机或电脑浏览器操作正在运行的工厂。支持 Factorio 2.1 单人模式，《太空时代》可选。手机无需安装应用。**游戏电脑还要运行 Windows 脚本或桌面版。**
 
-**本模组需要 Windows x64 主机程序，当前只支持单人存档。** 兼容《异星工厂》2.1，《太空时代》可选。手机不用安装 App。
+- 手机自动进入简洁模式，电脑可选简洁模式或串流模式。单指平移，双指缩放，视角独立于电脑。平时只读游戏数据，远处显示原版色块，近处按视野绘制地形、设备、虚影和电线，也能看见两侧料道上的物品移动和停下。
+- 点顶栏切换已解锁的星球或己方太空平台，按警报定位，打开 ALT 查看内容。可选显示飞行中的机器人。物品图标优先从游戏电脑本地读取。
+- 点电线杆看保障、发电和蓄电，选铜线调整接线。点红、绿线旁的 ⓘ 可以分开看两张网的信号。机械臂支持 Bob 的抓放设置。手里或传送带上的物品可标记给建造机器人取走。
+- 上拉底部抽屉，直接使用游戏快捷栏。翻页、选物品和清空普通格与游戏同步。
+- 长按沿途选格，轻点加选，长按减选。复制、剪切、升级和拆除也支持八点框选。点详情看数量和升级目标。复制选区可保存到背包或多层蓝图簿。取用时可以预览、移动、旋转，确认后才粘贴。
+- 空手点设备或虚影打开抽屉，可以选配方、安排机器人送取物品、接红绿线，分别设置信号连接和物流连接。请求物品按游戏分类，可输入精确数量或范围。支持请求箱、机器人指令平台、运算器和扬声器等设备。点料槽可看物流库存和供应。点另一台机器原地切换，移动地图会保留抽屉，横屏滑回第一栏后右拖可收起。
+- 横屏时工具栏在右侧，展开可查看统计、管理科研队列。网络面板可查看信号、物流库存、供应和缺口。
 
-1. 在游戏里安装并启用 FactoryPad，退出游戏。
-2. 在运行游戏的电脑上下载并打开上面的 FactoryPad.exe，点「启动异星工厂」。也可以手动给游戏添加启动参数 `--enable-lua-udp 34871`。
-3. 载入单人存档。用手机扫描主机程序里的二维码，或在同一局域网的浏览器输入网址和配对码。保持游戏在前台。
-4. 点「打开地图」。单指拖动平移，两指缩放。点「建造」选物品，轻点放虚影，长按再拖动可以连续放置或框选。拆除前请先点红色的「拆除」。工具栏还提供旋转、复制、剪切、粘贴、撤销和重做。
-5. 空手点机器或箱子打开原版面板。拖动和捏合可以看清小格子，右键和组合键只对下次点击生效。地图右边的红线、绿线用来接电路。点两个端点后放下工具，再点机器修改信号条件。远程送取物品遵循原版的机器人规则。
+## 连接方法
 
-使用原版默认快捷键。当前触屏模式不提供角色和载具移动。程序通过 HTTP 和 WebSocket 传输游戏窗口画面与输入，不传声音。请只在可信的家庭网络使用，勿向公网开放或分享配对码。关闭主机程序即可停止共享。游戏内输入 `/factory-pad` 可查看连接提示。
+可选的游戏内启动方式需先在 Steam 库右键异星工厂 → 属性 → 通用 → 启动选项，保留已有内容，空一格追加 `--enable-lua-udp 34871` 并重启游戏。运行脚本，输入 `I`，选择网卡，输入 `YES` 才会安装当前用户的登录启动器。关闭其他共享工具。进入单人存档点「掌上工厂」，扫码并按提示配对。点「停止共享」关闭网页。手动共享不需要安装启动器。
+
+1. 启用模组并退出游戏。在游戏电脑上下载 `Start-FactoryPad.ps1`，用 Windows PowerShell 5.1 运行。在脚本所在目录执行 `powershell.exe -NoProfile -File .\Start-FactoryPad.ps1`。选家庭网络，按 `L` 回车，载入单人存档。也可以自己加启动参数 `--enable-lua-udp 34871`。
+2. 保持脚本开启，在手机打开显示的网址，按提示连接。默认需要配对码。按 `P` 回车或在存档内的每位玩家模组设置中切换，电脑会记住。按 `N` 或修改游戏中的「局域网网段豁免」可以添加额外的私有 IPv4 网段。设备仍按配对码设置连接。按 `R` 回车断开并启用新码，按 `Q` 回车结束共享。
+3. 电脑简洁模式用 `WASD` 或左键拖动平移，滚轮缩放，右键开始选格，随后左键加选、右键减选。`Esc` 逐层返回。串流模式使用原版键鼠。脚本和桌面版都提供这两种模式，桌面版 `FactoryPad.exe` 还可在手机上手动开启原版画面。两个工具只开一个。
+
+电脑需保持唤醒和登录，游戏不能暂停。锁屏或断开远程桌面后，简洁模式默认仍可操作和重连，配对码与网段限制照旧。按 `B` 回车或在桌面版里可关闭这项功能。串流在锁屏时暂停。只在自己信任的局域网内使用。连接使用明文 HTTP，配对码和二维码请保密。一次只允许一台设备控制。手机暂不提供走路或开车。
 
 ## English
 
-Use your phone or a second PC to control the running game in a browser. Zoom from the original map into live view. Place ghosts, drag to build, copy, cut, paste, deconstruct, undo and redo. Desktop browsers forward keyboard and mouse input. Touch controls cover remote view, building and machine management.
+Use a phone or another computer on the same LAN to operate a running factory. **Single-player Factorio 2.1 with a Windows host script or desktop app.** Space Age is optional. No phone app required.
 
-**Single-player Factorio 2.1 on a Windows x64 host. The companion app is required.** Space Age is optional. Install the mod, exit the game, then run [FactoryPad.exe](https://github.com/EarthBugs/factorio-factory-pad/releases/latest/download/FactoryPad.exe) on your gaming PC. Launch Factorio from the app or add `--enable-lua-udp 34871`. Load a save and leave the game in the foreground. Scan the QR code or enter the address and pairing code on another device. No mobile app is needed.
+- Touch-only devices enter Simple mode automatically. Pan and pinch independently of the PC camera. Up close, the browser draws visible terrain, machines, wires, ghosts and moving items on both belt lanes using game data. Zoom out to see Factorio's chart.
+- Switch between unlocked planets and friendly platforms, locate alerts, toggle ALT overlays or show flying robots. Item icons come from the host's local game files when available.
+- Select a power pole for satisfaction, production and storage. Connect copper wires and inspect red and green networks by port. Set pickup and drop positions with Bob's Adjustable Inserters, or mark hand and belt items for robot collection.
+- Pull up the tool drawer to use and edit the top row of the in-game quickbar. Page changes and item filters are shared with Factorio.
+- Select individual tiles or adjust a box with eight handles. Review counts and upgrade targets, then copy, cut, upgrade or remove. Save to the backpack or nested blueprint books. Preview, move and rotate before pasting.
+- Open machine and ghost drawers to edit recipes, request items, connect wires and set independent circuit and logistic conditions. Select items by in-game group and enter exact counts or ranges. Configure roboports, combinators and speakers. Tap a slot for stock and supply. Tap another machine to switch the open drawer in place. Swipe right from the first column in landscape to close it.
+- Inspect signals, logistics stock, supply and request gaps. Check production statistics or edit the research queue from the tool drawer on the right in landscape.
 
-Drag to pan, pinch to zoom, tap for left click, or hold for 350 ms before dragging to paint or select. Arm the red tool before deconstruction. Use default game bindings. Browser shortcuts may take precedence. Audio stays on the host.
+Enable the mod and exit Factorio. On the gaming PC, run the [host script](https://github.com/EarthBugs/factorio-factory-pad/releases/download/v0.2.0/Start-FactoryPad.ps1) with Windows PowerShell 5.1. Choose your LAN and press `L` then Enter, or start the game with `--enable-lua-udp 34871`. Load a single-player save. Open the displayed URL on your phone and enter the code if prompted. Leave the host running. Press `P` or use per-player mod settings in game to toggle pairing. Press `N` or use **LAN subnet exemptions** in those settings to allow additional private IPv4 subnets. The pairing rule also applies to those devices. Press `R` to require a new code or `Q` to stop.
 
-Tap a machine with an empty cursor. Pan and pinch to see the native panel. Change recipes, wire red and green connections and set signal conditions with the keypad. Construction robots deliver and remove inventory items. Right click and modifiers apply to the next tap. Touch does not yet control walking or driving.
-
-Use a trusted LAN only. HTTP and WebSocket traffic is unencrypted. Never forward the port to the internet or share your pairing code. Closing the companion ends sharing. Independent project, unaffiliated with Wube Software.
+PC users can choose Simple or Stream on both hosts. In Simple, use WASD or left-drag to pan, the wheel to zoom, Esc to go back and right-click to start a selection. Then left-click to add or right-click to subtract. For optional video on phones, run the [Windows x64 desktop app](https://github.com/EarthBugs/factorio-factory-pad/releases/download/v0.2.0/FactoryPad.exe) in place of the script. Keep the PC awake and signed in with the simulation running. Simple mode allows control and reconnection while locked by default, under the same pairing and subnet rules. Press `B` in the script or use the desktop checkbox to disable it. Streaming pauses while locked. Use a trusted LAN only. HTTP traffic is unencrypted. Keep pairing details private. One connected controller at a time. Touch controls do not include walking or driving yet.

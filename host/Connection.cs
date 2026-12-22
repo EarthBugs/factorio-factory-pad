@@ -7,12 +7,16 @@ namespace FactoryPad;
 internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
 {
     private readonly Controller controller = new(game, touch);
+    private readonly IconLibrary icons = new();
     private readonly Channel<object> messages = Channel.CreateBounded<object>(16);
-    private volatile string mode = "balanced";
+    private readonly SemaphoreSlim writer = new(1, 1);
     private long active = Environment.TickCount64;
-    private long lastAck = Environment.TickCount64;
-    private int sent, displayed, resumeAfter;
     private volatile bool hidden;
+    // A touch connection starts with no capture object, no JPEG encoder and
+    // no video acknowledgements. Only an explicit request enables capture.
+    private volatile bool video = !touch;
+    private long zoomThrottle;
+    private long beltThrottle;
 
     public static async Task<Input?> Read(WebSocket socket, byte[] bytes, CancellationToken ct)
     {
@@ -30,7 +34,18 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
     public static Task Write(WebSocket socket, object message, CancellationToken ct) =>
         socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(message, Wire.Json)), WebSocketMessageType.Text, true, ct);
 
-    private async Task Listen(CancellationToken ct)
+    private async Task Send(object? message, ArraySegment<byte> binary, CancellationToken ct)
+    {
+        await writer.WaitAsync(ct);
+        try
+        {
+            if (message != null) await Write(socket, message, ct);
+            if (binary.Count != 0) await socket.SendAsync(binary, WebSocketMessageType.Binary, true, ct);
+        }
+        finally { writer.Release(); }
+    }
+
+    private async Task Listen(VideoPipe pipe, CancellationToken ct)
     {
         var bytes = new byte[2048];
         long period = Environment.TickCount64;
@@ -46,36 +61,60 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
             if (m.Type == "heartbeat") continue;
             if (m.Type == "visibility")
             {
-                Volatile.Write(ref resumeAfter, Volatile.Read(ref sent));
                 hidden = m.Mode != "visible";
+                pipe.SetTarget(null);
                 controller.Release();
                 continue;
             }
             if (m.Type == "ack" && m.Frame is int n)
             {
-                if (n > Volatile.Read(ref displayed) && n <= Volatile.Read(ref sent))
-                {
-                    Interlocked.Exchange(ref lastAck, now);
-                    Volatile.Write(ref displayed, n);
-                }
+                pipe.Ack(n);
                 continue;
             }
-            if (m.Type == "quality") { mode = m.Mode ?? "balanced"; continue; }
+            if (m.Type == "quality") { pipe.SetQuality(m.Mode, !touch && m.Code == "avc"); continue; }
             if (hidden) continue;
-            if (m.Type != "release" && game.Condition == "ready" &&
-                (Volatile.Read(ref displayed) <= Volatile.Read(ref resumeAfter) || now - Interlocked.Read(ref lastAck) > 1800)) continue;
+            if (m.Type == "icons")
+            {
+                var target = touch && !video ? game.IconTarget() : null;
+                int offset = m.Mode is "part" or "belt" ? m.Steps ?? -1 : -1;
+                await Send(icons.Get(target, m.Page ?? -1, m.Ids, offset, m.Mode == "belt", game.AllowBackground), default, ct);
+                continue;
+            }
+            if (touch && m.Type == "video")
+            {
+                controller.Release();
+                pipe.SetTarget(null);
+                controller.Video = m.Down;
+                video = m.Down;
+                continue;
+            }
+            if (m.Type == "atlas")
+            {
+                if (!touch || video) continue;
+                if (m.Mode == "belts")
+                {
+                    if (now - beltThrottle < 12) continue;
+                    beltThrottle = now;
+                }
+                else
+                {
+                    if (now - zoomThrottle < 12) continue;
+                    zoomThrottle = now;
+                }
+            }
+            if (video && m.Type != "release" && game.Status(true) == "ready" && !pipe.Fresh) continue;
             var data = await controller.Apply(m, ct);
             if (data != null && !messages.Writer.TryWrite(data)) return;
         }
     }
 
-    private async Task Guard(CancellationToken ct)
+    private async Task Guard(VideoPipe pipe, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             long now = Environment.TickCount64;
             var idle = now - Interlocked.Read(ref active);
-            if (hidden || idle > 1700 || game.Condition != "ready" || now - Interlocked.Read(ref lastAck) > 1800)
+            if (hidden || idle > 1700 || game.Status(video) != "ready" || (video && !pipe.Fresh))
                 controller.Release();
             controller.Observe(game.State);
             if (idle > 6500) return;
@@ -83,47 +122,55 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
         }
     }
 
-    private async Task Stream(CancellationToken ct)
+    private async Task Stream(VideoPipe pipe, CancellationToken ct)
     {
-        using var frames = new WindowFrames();
         long nextStatus = 0;
+        long heartbeat = 0;
+        GameState? reported = null;
+        bool reportedArmed = false;
         string previous = "";
-        long retry = 0;
+        bool previousVideo = false;
         while (!ct.IsCancellationRequested)
         {
             long start = Environment.TickCount64;
             GameState? state = game.State;
-            var condition = game.Condition;
-            if (start < retry && condition == "ready") condition = "capture";
-            if (condition != "ready") Volatile.Write(ref resumeAfter, Volatile.Read(ref sent));
-            if (hidden) { await Task.Delay(90, ct); continue; }
-            if (start >= nextStatus || previous != condition)
+            var sendVideo = video;
+            var condition = game.Status(sendVideo);
+            if (condition == "unavailable") state = null;
+            if (touch && state is { Pocket: < 2 } && condition == "ready") condition = "upgrade";
+            if (video && game.Window is { CanStream: false } && condition == "ready") condition = "minimized";
+            if (video && pipe.CaptureFailed && condition == "ready") condition = "capture";
+            if (hidden || !video || condition != "ready") pipe.SetTarget(null);
+            if (hidden) { reported = null; await Task.Delay(90, ct); continue; }
+            if (start >= nextStatus || previous != condition || previousVideo != sendVideo)
             {
-                await Write(socket, new { type = "state", condition, game = state, armed = controller.Armed }, ct);
+                bool armed = controller.Armed;
+                bool simple = !sendVideo && condition == "ready" && state is { Remote: true, Gui: 0 };
+                // The simple map has its own animations. Skip identical
+                // game states between heartbeats, never a change of tool.
+                if (!simple || start >= heartbeat || armed != reportedArmed ||
+                    state == null || reported == null || !state.SameMapState(reported))
+                {
+                    await Send(new { type = "state", condition, game = state, armed, video=sendVideo, supportsVideo = true }, default, ct);
+                    reported = simple ? state : null;
+                    reportedArmed = armed;
+                    heartbeat = start + 390;
+                }
                 previous = condition;
+                previousVideo = sendVideo;
                 nextStatus = start + 130;
             }
-            while (messages.Reader.TryRead(out var data)) await Write(socket, data, ct);
-            var profile = VideoMode.From(mode);
-            var win = game.Window;
-            if (condition == "ready" && win != null && Volatile.Read(ref sent) - Volatile.Read(ref displayed) < 2)
-            {
-                if (frames.Grab(win, profile, out var bytes))
-                {
-                    Interlocked.Increment(ref sent);
-                    await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, ct);
-                }
-                else retry = start + 550;
-                await Task.Delay(Math.Max(1, (int)(1000 / profile.Fps - (Environment.TickCount64 - start))), ct);
-            }
-            else await Task.Delay(condition == "ready" ? 8 : 55, ct);
+            while (messages.Reader.TryRead(out var data)) await Send(data, default, ct);
+            if (sendVideo && video && !hidden && condition == "ready") pipe.SetTarget(game.Window);
+            await Task.Delay(condition == "ready" ? 8 : 55, ct);
         }
     }
 
     public async Task Run(CancellationToken token)
     {
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var tasks = new[] { Listen(cancel.Token), Guard(cancel.Token), Task.Run(() => Stream(cancel.Token), cancel.Token) };
+        using var pipe = new VideoPipe((header, frame) => Send(header, frame, cancel.Token).GetAwaiter().GetResult(), socket.Abort);
+        var tasks = new[] { Listen(pipe, cancel.Token), Guard(pipe, cancel.Token), Task.Run(() => Stream(pipe, cancel.Token), cancel.Token) };
         try { await Task.WhenAny(tasks); }
         finally
         {

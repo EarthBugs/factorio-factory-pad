@@ -1,6 +1,20 @@
 import { setup, login, shot, assert, delay } from "./support.mjs";
 import { request } from "node:http";
+import { gunzipSync } from "node:zlib";
 const { url, code, open, reset, stop } = await setup();
+const readAsset = (path, encoding) =>
+  new Promise((resolve, reject) => {
+    const req = request(new URL(path, url), { headers: { "Accept-Encoding": encoding } }, (res) => {
+      const chunks = [];
+      res.on("data", (chunk) => chunks.push(chunk));
+      res.on("end", () =>
+        resolve({ data: Buffer.concat(chunks), headers: res.headers, status: res.statusCode })
+      );
+      res.on("error", reject);
+    });
+    req.on("error", reject);
+    req.end();
+  });
 const status = (path, headers = {}) =>
   new Promise((resolve, reject) => {
     const req = request(new URL(path, url), { headers }, (res) => {
@@ -11,9 +25,52 @@ const status = (path, headers = {}) =>
     req.end();
   });
 try {
-  assert.equal(await status("/"), 200);
-  for (const file of ["/app.js", "/gestures.js", "/panel.js", "/locale.js", "/app.css", "/logo.svg"])
-    assert.equal(await status(file), 200);
+  let plain = 0,
+    compressed = 0;
+  for (const file of [
+    "/",
+    "/app.js",
+    "/atlas.js",
+    "/belt-items.js",
+    "/world.js",
+    "/transport.js",
+    "/stream.js",
+    "/buildings.js",
+    "/widgets.js",
+    "/machines.js",
+    "/game-icons.js",
+    "/review.js",
+    "/plans.js",
+    "/drawers.js",
+    "/networks.js",
+    "/overview.js",
+    "/icons-tools.js",
+    "/icons-logistics.js",
+    "/icons-factory.js",
+    "/icons-materials.js",
+    "/station.js",
+    "/gestures.js",
+    "/panel.js",
+    "/locale.js",
+    "/app.css",
+    "/logo.svg",
+  ]) {
+    const raw = await readAsset(file, "gzip;q=0, identity");
+    const small = await readAsset(file, "br, GZip, deflate");
+    assert.equal(raw.status, 200);
+    assert.equal(small.status, 200);
+    assert.equal(raw.headers["content-encoding"], undefined);
+    assert.equal(small.headers["content-encoding"], "gzip");
+    assert.equal(small.headers.vary, "Accept-Encoding");
+    assert.equal(small.headers["cache-control"], "no-store");
+    assert.equal(+small.headers["content-length"], small.data.length);
+    assert.deepEqual(gunzipSync(small.data), raw.data);
+    plain += raw.data.length;
+    compressed += small.data.length;
+  }
+  assert(compressed < plain / 2);
+  assert.equal((await readAsset("/pairing", "gzip")).headers["content-encoding"], undefined);
+  console.log("PASS identical static files with and without gzip", { plain, compressed });
   for (const file of [
     "/.git/config",
     "/mod/info.json",
@@ -45,15 +102,17 @@ try {
   await login(phone, code);
   await phone.waitForSelector("#player");
   const guest = await open(false, 1280, 720);
+  await guest.waitForSelector('#login [data-mode="touch"][aria-pressed="true"]');
+  assert(await guest.locator('#login [data-mode="desktop"]').isVisible());
   await login(guest, code);
   await guest.getByText("已有设备在控制游戏", { exact: false }).waitFor();
   console.log("PASS exclusive control");
   const next = await reset();
   await phone.getByText("配对码不正确或已更换").waitFor();
   await delay(300);
-  await login(guest, next);
-  await guest.waitForSelector("#player");
-  assert(await guest.locator("#tools").isHidden());
+  await login(guest, next, "desktop");
+  await guest.waitForSelector("#player:not(.touch)");
+  await guest.waitForSelector("#tools", { state: "hidden" });
   console.log("PASS revoke, rotate and re-pair");
   await guest.click("[data-do=menu]");
   await guest.click("[data-do=leave]");

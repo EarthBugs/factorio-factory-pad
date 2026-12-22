@@ -18,22 +18,23 @@
           <img alt="" src="/logo.svg" /><span>FACTORYPAD</span><button class="lang" data-language>EN</button>
         </div>
         <h1>连接掌上工厂</h1>
-        <p>输入游戏电脑上显示的 8 位配对码。</p>
+        <p id="codePrompt">输入游戏电脑上显示的 8 位配对码。</p>
+        <p id="noCodePrompt" hidden>游戏电脑已关闭配对码，可直接连接。</p>
         <form id="login">
           <input
             id="code"
             aria-label="配对码"
             inputmode="numeric"
-            type="text"
+            type="password"
             autocomplete="one-time-code"
             maxlength="10"
             placeholder="0000  0000"
             spellcheck="false"
             required
           />
-          <div class="choice">
-            <button type="button" data-mode="touch"><i data-icon="phone"></i>触屏</button
-            ><button type="button" data-mode="desktop"><i data-icon="mouse"></i>键鼠</button>
+          <div class="choice" hidden>
+            <button type="button" data-mode="touch"><i data-icon="grid"></i>简洁模式</button
+            ><button type="button" data-mode="desktop"><i data-icon="mouse"></i>串流模式</button>
           </div>
           <button id="join" class="primary" type="submit">连接游戏 <i data-icon="arrow"></i></button>
           <div id="message" role="status"></div>
@@ -46,6 +47,25 @@
         <div class="identity"><img alt="" src="/logo.svg" /><span>掌上工厂</span></div>
         <span id="dot"></span><strong id="tool">正在连接</strong>
         <span id="performance"></span>
+        <button data-do="surfaces" id="surfaceList" title="星球和太空平台" aria-label="星球和太空平台" hidden>
+          <i data-icon="planet"></i>
+        </button>
+        <button data-do="alerts" id="alerts" title="警报" aria-label="警报" hidden>
+          <i data-icon="alert"></i><b id="alertCount" hidden></b>
+        </button>
+        <button
+          data-do="alt"
+          id="altMode"
+          title="显示机器内容物"
+          aria-label="显示机器内容物"
+          aria-pressed="false"
+          hidden
+        >
+          ALT
+        </button>
+        <button data-do="network" id="network" title="网络和接线" aria-label="网络和接线" hidden>
+          <i data-icon="network"></i>
+        </button>
         <button data-do="fit" aria-label="切换铺满或完整画面" title="铺满 / 完整">
           <i data-icon="fit"></i>
         </button>
@@ -54,7 +74,35 @@
       </header>
       <section id="stage">
         <canvas id="screen" aria-label="异星工厂实时画面" tabindex="0"></canvas>
-        <div id="feedback" hidden></div>
+        <canvas id="ink" aria-hidden="true" hidden></canvas>
+        <div id="selection" hidden></div>
+        <aside id="draftBar" hidden>
+          <div id="pasteConflict" hidden>
+            <div role="alert">
+              <strong id="pasteReason"></strong>
+              <div id="pasteAdvice"></div>
+            </div>
+            <div class="pasteActions">
+              <button id="pasteAdjust">调整位置</button>
+              <button id="pasteForce">清障并跳过 · Shift</button>
+            </div>
+          </div>
+          <div id="draftChoices">
+            <button data-choice="copy"><i data-icon="copy"></i>复制</button>
+            <button data-choice="cut"><i data-icon="cut"></i>剪切</button>
+            <button data-choice="upgrade"><i data-icon="upgrade"></i>升级</button>
+            <button data-choice="remove"><i data-icon="remove"></i>拆除</button>
+          </div>
+          <div id="draftConfirm">
+            <button id="draftTurn" aria-label="旋转"><i data-icon="rotate"></i></button>
+            <button id="draftApply" class="good">确认</button>
+            <button id="draftSave">存为蓝图</button>
+            <button id="draftCancel">取消</button>
+            <button id="draftInfo">详情…</button>
+          </div>
+        </aside>
+        <aside id="targeting" hidden><span></span><button data-do="cancelTarget">取消</button></aside>
+        <div id="feedback" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
         <canvas id="lens" width="224" height="224" aria-hidden="true" hidden></canvas>
         <aside id="zoom">
           <button data-do="zoomIn" aria-label="放大"><i data-icon="plus"></i></button>
@@ -68,21 +116,50 @@
             <i data-icon="wire"></i><span>绿线</span>
           </button>
         </aside>
-        <div id="toast" role="status" hidden></div>
+        <aside id="context" hidden></aside>
         <div id="cover">
           <div class="prompt">
             <i data-icon="link"></i>
             <h2 id="reason">正在连接游戏</h2>
             <p id="hint"></p>
             <div class="actions">
-              <button data-do="map" id="enterMap" class="primary" hidden>打开地图</button>
               <button data-do="resume" hidden>返回游戏</button
               ><button data-do="unpause" hidden>解除暂停</button>
+              <button id="returnSimple" data-do="switch" hidden>切到简洁模式</button>
             </div>
           </div>
         </div>
       </section>
-      <nav id="tools" aria-label="建造工具栏"></nav>
+      <section id="deck" hidden>
+        <div id="deckGrip" class="grip" role="button" tabindex="0" aria-label="展开或收起工具栏">
+          <span></span>
+        </div>
+        <nav id="tools" aria-label="建造工具栏"></nav>
+        <section id="moreTools">
+          <div id="extras">
+            <button data-do="network"><i data-icon="network"></i>网络</button>
+            <button data-do="redWire" class="redLink"><i data-icon="wire"></i>红线</button>
+            <button data-do="greenWire" class="greenLink"><i data-icon="wire"></i>绿线</button>
+            <button data-do="copperWire" class="copperLink"><i data-icon="wire"></i>铜线</button>
+            <button data-do="home"><i data-icon="locate"></i>定位</button>
+            <button data-do="statistics"><i data-icon="stats"></i>统计</button>
+            <button data-do="research"><i data-icon="science"></i>科研</button>
+          </div>
+          <div class="quickHeading">
+            <strong>快捷栏</strong>
+            <button id="pagePrev" aria-label="上一页">‹</button>
+            <span id="quickPage">1 / 10</span>
+            <button id="pageNext" aria-label="下一页">›</button>
+            <button id="quickEdit">编辑</button>
+          </div>
+          <div id="quickSlots"></div>
+          <p id="quickHelp"></p>
+        </section>
+      </section>
+      <nav id="watchTools" hidden>
+        <button data-do="stopVideo" class="accent">返回简洁模式</button>
+        <button data-do="nativePicker">原版 E</button>
+      </nav>
       <nav id="panelTools" aria-label="机器操作" hidden>
         <button data-panel="back"><i data-icon="back"></i><span>返回</span></button>
         <button data-panel="right"><i data-icon="rightBtn"></i><span>右键</span></button>
@@ -96,89 +173,164 @@
         <button data-panel="clear"><i data-icon="x"></i><span>放下</span></button>
       </nav>
       <div id="shade" hidden>
-        <section id="numberPad" class="sheet" hidden>
-          <div class="heading">
-            <h2>输入数值</h2>
-            <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+        <section id="machineDrawer" hidden>
+          <div id="machineGrip" class="grip" role="button" tabindex="0" aria-label="调整抽屉大小">
+            <span></span>
           </div>
-          <p>先在游戏里点选数字框，再写入数值。</p>
-          <output id="numberValue">0</output>
-          <div id="digits"></div>
-          <div class="actions">
-            <button id="erase">清空</button><button class="primary" id="writeValue">写入</button>
-          </div>
-        </section>
-        <section id="catalog" class="sheet" hidden>
-          <div class="heading">
-            <h2>建造虚影</h2>
-            <button data-do="picker" id="picker" title="打开游戏原版物品框">
-              <i data-icon="grid"></i>原版 E</button
-            ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
-          </div>
-          <div class="search">
-            <i data-icon="search"></i
-            ><input
-              id="search"
-              type="search"
-              placeholder="搜索中文名或物品 ID"
-              autocomplete="off"
-              aria-label="搜索建筑"
-            />
-          </div>
-          <div id="groups"></div>
-          <div id="items" role="list"></div>
-        </section>
-        <section id="settings" class="sheet" hidden>
-          <div class="heading">
-            <h2>画面与操作</h2>
-            <button class="lang" data-language>EN</button
-            ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
-          </div>
-          <div class="choice" id="quality">
-            <button data-quality="smooth">流畅</button><button data-quality="balanced">均衡</button
-            ><button data-quality="detail">高清</button>
-          </div>
-          <div id="touchHelp">
-            <dl>
-              <dt>单指拖动</dt>
-              <dd>平移地图，手里有物品时也一样</dd>
-              <dt>双指捏合</dt>
-              <dd>以两指中间为中心缩放</dd>
-              <dt>轻点</dt>
-              <dd>左键单击，选中物品后放虚影</dd>
-              <dt>长按再拖</dt>
-              <dd>按住左键，连续放置或框选</dd>
-              <dt>复制 / 剪切</dt>
-              <dd>选工具后长按框选，再轻点粘贴</dd>
-              <dt>拆除</dt>
-              <dd>先点拆除，再轻点或长按框选。点取消退出</dd>
-              <dt>机器</dt>
-              <dd>空手点机器打开。双指缩放面板，单指平移。右键、中键和组合键只用一次。</dd>
-              <dt>接线</dt>
-              <dd>选红线或绿线，依次点两个端点。点取消放下，再打开机器改信号条件。</dd>
-            </dl>
-            <label class="range"
-              >长按时间 <input type="range" min="240" max="650" step="10" id="hold" value="350" /><output
-                id="delay"
-                >350 ms</output
-              ></label
-            >
-            <label class="range lens-option"
-              ><input type="checkbox" id="magnify" checked />长按时放大手指遮住的位置</label
-            >
-            <button data-do="escape" class="wide">返回 / Esc</button>
-          </div>
-          <div id="desktopHelp">
-            <p>使用游戏原本的键盘和鼠标。滚轮缩放，按 M 打开地图。浏览器保留部分系统快捷键。</p>
-            <button data-do="escape" class="wide">发送 Esc</button>
-          </div>
-          <p id="streamInfo"></p>
-          <div class="actions">
-            <button data-do="switch" id="switch"></button
-            ><button data-do="leave" class="warn">断开连接</button>
-          </div>
+          <section id="station" class="sheet" hidden></section>
+          <section id="blueprints" class="sheet" hidden>
+            <div class="heading">
+              <h2>蓝图</h2>
+              <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <div id="clipboard"></div>
+          </section>
+          <section id="plans" class="sheet" hidden>
+            <div class="heading">
+              <h2>背包蓝图</h2>
+              <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <div id="planPath">
+              <button id="bookUp" aria-label="上一级">↑</button>
+              <strong></strong>
+              <button id="bookAdd">新建蓝图簿</button>
+            </div>
+            <form id="bookForm" class="planInput" hidden>
+              <input id="bookName" maxlength="48" autocomplete="off" placeholder="蓝图簿名称（可选）" />
+              <button type="submit" class="good">新建</button>
+              <button type="button" id="bookCancel">取消</button>
+            </form>
+            <div id="planList"></div>
+            <div id="planPages" hidden>
+              <button id="planPrev">‹</button><span></span><button id="planNext">›</button>
+            </div>
+            <form id="planSave" class="planInput" hidden>
+              <input id="planName" maxlength="48" autocomplete="off" placeholder="蓝图名称（可选）" />
+              <button type="submit" class="good">保存到这里</button>
+            </form>
+          </section>
+          <section id="details" class="sheet" hidden>
+            <div class="heading">
+              <h2></h2>
+              <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <p id="totals"></p>
+            <div id="breakdown"></div>
+          </section>
+          <section id="net" class="sheet" hidden></section>
+          <section id="overview" class="sheet" hidden></section>
+          <section id="world" class="sheet" hidden></section>
+          <section id="numberPad" class="sheet" hidden>
+            <div class="heading">
+              <h2>输入数值</h2>
+              <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <p>先在游戏里点选数字框，再写入数值。</p>
+            <output id="numberValue">0</output>
+            <div id="digits"></div>
+            <div class="actions">
+              <button id="erase">清空</button><button class="primary" id="writeValue">写入</button>
+            </div>
+          </section>
+          <section id="catalog" class="sheet" hidden>
+            <div class="heading">
+              <h2 id="catalogTitle">建造虚影</h2>
+              <button id="unsetSlot" hidden>清空此格</button>
+              <button data-do="picker" id="picker" title="打开游戏原版物品框">
+                <i data-icon="grid"></i>原版 E</button
+              ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <div class="search">
+              <i data-icon="search"></i
+              ><input
+                id="search"
+                type="search"
+                placeholder="搜索中文名或物品 ID"
+                autocomplete="off"
+                aria-label="搜索建筑"
+              />
+            </div>
+            <div id="groups" class="itemGroups"></div>
+            <div id="items" role="list"></div>
+          </section>
+          <section id="settings" class="sheet" hidden>
+            <div class="heading">
+              <h2>画面与操作</h2>
+              <button class="lang" data-language>EN</button
+              ><button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
+            </div>
+            <p id="streamInfo"></p>
+            <button data-do="video" class="wide" hidden></button>
+            <div class="choice" id="quality">
+              <button data-quality="smooth">流畅</button><button data-quality="balanced">均衡</button
+              ><button data-quality="detail">高清</button>
+            </div>
+            <div id="touchHelp">
+              <div class="mapOptions">
+                <button data-do="robots" id="showRobots" aria-pressed="false">显示机器人</button>
+                <button data-do="alt" aria-pressed="false">显示机器内容物</button>
+              </div>
+              <dl id="keyHelp">
+                <dt>键盘与鼠标</dt>
+                <dd>WASD 或左键拖动平移，滚轮缩放，Esc 逐层返回。</dd>
+                <dt>选格</dt>
+                <dd>右键开始选格，左键加选，右键减选。拿着工具时右键拖动框选或移动蓝图。</dd>
+              </dl>
+              <dl>
+                <dt>单指拖动</dt>
+                <dd>平移地图，手里有物品时也一样</dd>
+                <dt>双指捏合</dt>
+                <dd>以两指中间为中心缩放</dd>
+                <dt>工具抽屉</dt>
+                <dd>竖屏从下往上拉，横屏从右往左拉，查看快捷栏和接线。收到底会保留抓手。</dd>
+                <dt>快捷栏</dt>
+                <dd>跟随游戏最上面一排。轻点取用，长按换物品，翻页和修改也会同步到电脑。</dd>
+                <dt>轻点</dt>
+                <dd>左键单击，选中物品后放虚影</dd>
+                <dt>长按再拖</dt>
+                <dd>沿途选格。选好后轻点加选，长按减选，再选复制、剪切、升级或拆除。</dd>
+                <dt>复制 / 剪切 / 升级</dt>
+                <dd>长按拖动框选，点确认后再生效</dd>
+                <dt>改选区</dt>
+                <dd>拖八个控制点可改范围，靠近边缘自动平移。</dd>
+                <dt>蓝图</dt>
+                <dd>长按预览可移动，点确认才粘贴。复制选区可存到背包或蓝图簿，再从「背包蓝图」取用。</dd>
+                <dt>拆除</dt>
+                <dd>先点拆除，再轻点或长按框选。看完详情，确认后才拆除。</dd>
+                <dt>机器</dt>
+                <dd>空手点机器，再点另一台直接切换。点料槽查看物流库存和供应情况。</dd>
+                <dt>物品分类</dt>
+                <dd>左右滑动类别栏查看更多分类，输入名称或 ID 可以搜索全部物品。</dd>
+                <dt>操作抽屉</dt>
+                <dd>竖屏拖横条调高度，横屏从右侧拉开。内容滑到开头后继续向外拖可收起。</dd>
+                <dt>网络</dt>
+                <dd>在地图上选点，查看红绿线信号、物流库存、供货量和请求缺口。</dd>
+                <dt>接线</dt>
+                <dd>选红线或绿线，依次点两个端点。点取消放下，再打开机器改信号条件。</dd>
+              </dl>
+              <label class="range"
+                >长按时间 <input type="range" min="240" max="650" step="10" id="hold" value="350" /><output
+                  id="delay"
+                  >350 ms</output
+                ></label
+              >
+              <label class="range lens-option"
+                ><input type="checkbox" id="magnify" checked />长按时放大手指遮住的位置</label
+              >
+              <button data-do="escape" class="wide">返回 / Esc</button>
+            </div>
+            <div id="desktopHelp">
+              <p>使用游戏原本的键盘和鼠标。滚轮缩放，按 M 打开地图。浏览器保留部分系统快捷键。</p>
+              <button data-do="escape" class="wide">发送 Esc</button>
+            </div>
+            <div class="actions">
+              <button data-do="switch" id="switch"></button
+              ><button data-do="leave" class="warn">断开连接</button>
+            </div>
+          </section>
         </section>
       </div>
+      <div id="toast" role="status" hidden></div>
     </main>
   </body>
 </html>

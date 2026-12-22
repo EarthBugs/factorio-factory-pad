@@ -1,0 +1,207 @@
+-- Read the same chart as the player's own force. Never generate chunks and
+-- never enumerate live entities under the fog of war.
+local Atlas={}
+local Camera=require("camera")
+local Map=require("map_entities")
+local Belts=require("belt_items")
+local snapshot,cache,revision,next_sweep
+function Atlas.reset()
+  snapshot=nil
+  cache={}
+  revision=0
+  next_sweep=0
+  Belts.reset()
+end
+Atlas.reset()
+
+local function terrain(surface,cx,cy)
+  local tiles,ids,row={},{},{}
+  for y=cy*32,cy*32+31 do
+    for x=cx*32,cx*32+31 do
+      local name=surface.get_tile(x,y).name
+      local key=ids[name]
+      if not key then
+        key=#tiles+1
+        if key>255 then key=1 else tiles[key]=name end
+        ids[name]=key
+      end
+      row[#row+1]=string.char(key)
+    end
+  end
+  return {types=tiles,cells=helpers.encode_string(table.concat(row))}
+end
+
+local ignored={["item-request-proxy"]=true,["flying-text"]=true,["highlight-box"]=true,
+  ["corpse"]=true,["smoke-with-trigger"]=true,["particle-source"]=true,["explosion"]=true}
+local function wires(e,out)
+  if #out>=180 then return end
+  -- Include both sides of combinators and modded devices. Reading existing
+  -- connectors must not create a circuit connection on an unwired machine.
+  for _,c in pairs(e.get_wire_connectors(false) or {}) do
+    local color=c.wire_type
+    if (color==defines.wire_type.red or color==defines.wire_type.green or color==defines.wire_type.copper) and c.connection_count>0 then
+      for _,v in pairs(c.connections) do
+        if #out>=180 then return end
+        local other=v.target.owner
+        if other and other.valid then
+          local a,b=e.position,other.position
+          if (a.x<b.x or (a.x==b.x and a.y<b.y)) and e.force==other.force and
+            e.force.is_chunk_visible(other.surface,{math.floor(b.x/32),math.floor(b.y/32)}) then
+            out[#out+1]={a.x,a.y,b.x,b.y,color==defines.wire_type.red and 1 or color==defines.wire_type.green and 2 or 3,
+              Map.pin(e,c),Map.pin(other,v.target)}
+          end
+        end
+      end
+    end
+  end
+end
+local function entities(p,cx,cy,data,view)
+  local objects,types,connect,keys={},{},{},{}
+  local x,y=cx*32,cy*32
+  local status=defines.entity_status
+  local found=p.surface.find_entities_filtered{area={{x-1,y-1},{x+33,y+33}},limit=1800}
+  for _,e in ipairs(found) do
+    local pos=e.position
+    if pos.x>=x and pos.x<x+32 and pos.y>=y and pos.y<y+32 and not ignored[e.type] and
+       (view.robots or (e.type~="construction-robot" and e.type~="logistic-robot")) then
+      local ghost=e.type=="entity-ghost" or e.type=="tile-ghost"
+      local pr=ghost and e.ghost_prototype or e.prototype
+      local kind=e.type=="tile-ghost" and "tile" or pr.type
+      local name=pr.name
+      local id=keys[name]
+      if not id then
+        id=#types+1
+        keys[name]=id
+        types[id]={name,kind,kind=="tile" and 1 or pr.tile_width,kind=="tile" and 1 or pr.tile_height}
+      end
+      local flags=ghost and 1 or 0
+      if e.to_be_deconstructed() then flags=flags+2 end
+      if kind~="resource" and kind~="tree" and kind~="simple-entity" and not ghost then
+        local st=e.status
+        if st==status.working then flags=flags+4
+        elseif st==status.no_power or st==status.no_fuel then flags=flags+8
+        elseif st==status.disabled_by_control_behavior then flags=flags+16 end
+        if e.force==p.force then wires(e,connect) end
+      end
+      local extra=Map.details(e,kind,ghost,view.alt and e.force==p.force)
+      objects[#objects+1]={id,math.floor((pos.x-x)*64+.5),math.floor((pos.y-y)*64+.5),e.direction,flags,extra}
+      if #objects>=1380 then break end
+    end
+  end
+  data.objects=objects
+  data.types=types
+  data.wires=connect
+  -- Compress the data, not the screen. A dense belt bus still fits in one
+  -- game datagram. Different chunk pages are fetched independently.
+  if #objects>110 or #types>60 or (view.delta and (#objects>=12 or #connect>4)) then
+    data.packed=helpers.encode_string(helpers.table_to_json({objects=objects,types=types,wires=connect}))
+    data.objects=nil
+    data.types=nil
+    data.wires=nil
+  end
+end
+
+local function new_view(p,cmd)
+  local tl,br
+  if cmd.world then
+    tl,br=Camera.input(p,cmd,true),Camera.input(p,cmd)
+  else
+    tl=Camera.point(p,cmd.ax or 0,cmd.ay or 0)
+    br=Camera.point(p,cmd.x or 1,cmd.y or 1)
+  end
+  if not tl or not br or br.x<tl.x or br.y<tl.y then return end
+  local x,y=(tl.x+br.x)/64,(tl.y+br.y)/64
+  local near=cmd.world and cmd.mode~="chart" and cmd.mode~="survey" or not cmd.world and p.zoom>=0.42
+  local radius=near and 6 or 19
+  local list={}
+  for cy=math.max(math.floor(y)-radius,math.floor(tl.y/32)),math.min(math.floor(y)+radius,math.floor(br.y/32)) do
+    for cx=math.max(math.floor(x)-radius,math.floor(tl.x/32)),math.min(math.floor(x)+radius,math.floor(br.x/32)) do
+      list[#list+1]={x=cx,y=cy,d=(cx+.5-x)^2+(cy+.5-y)^2}
+    end
+  end
+  table.sort(list,function(a,b)return a.d<b.d end)
+  local known={}
+  if near and cmd.action=="delta" and type(cmd.id)=="string" and #cmd.id<=250 then
+    for n in cmd.id:gmatch("%d+") do known[tonumber(n)]=true end
+  end
+  return {list=list,surface=p.surface_index,near=near,seq=cmd.gesture,full=cmd.mode=="full",
+    known=known,delta=cmd.action=="delta",alt=cmd.on==true,robots=cmd.value==1}
+end
+function Atlas.page(p,cmd)
+  if type(cmd.page)~="number" or cmd.page%1~=0 or cmd.page<0 or cmd.page>1700 then return end
+  if cmd.mode=="belts" then return Belts.read(p,cmd) end
+  if cmd.page==0 then
+    snapshot=new_view(p,cmd)
+    -- Sweep on starting a view. Continuous panning can cancel every last
+    -- page and sampling a tick modulus could then keep all old chunks.
+    if game.tick>=next_sweep then
+      next_sweep=game.tick+180
+      for key,c in pairs(cache) do if game.tick-c.tick>1800 then cache[key]=nil end end
+    end
+  end
+  local view=snapshot
+  if not view or view.seq~=cmd.gesture or view.surface~=p.surface_index then return {restart=true} end
+  local i=cmd.page+1
+  local result={chunks={},seq=view.seq,near=view.near,page=cmd.page,surface=view.surface,beltVersion=1}
+  if p.physical_surface_index==view.surface then
+    local pos=p.physical_position
+    result.player={pos.x,pos.y}
+  end
+  local budget=0
+  while i<=#view.list and #result.chunks<(view.near and 4 or 18) do
+    local chunk=view.list[i]
+    local x,y=chunk.x,chunk.y
+    local entry={x=x,y=y}
+    local key=view.surface.."/"..x.."/"..y
+    local loc={x,y}
+    local seen=p.force.is_chunk_charted(p.surface,loc)
+    if seen then
+      local visible=p.force.is_chunk_visible(p.surface,loc)
+      local detailed=view.near and visible
+      entry.live=detailed
+      if detailed then
+        local old=cache[key]
+        local known=old and view.known[old.rev]
+        if (view.full and not known) or not old or game.tick-old.landTick>180 or (view.delta and not known) then
+          entry.land=terrain(p.surface,x,y)
+        end
+        entities(p,x,y,entry,view)
+        -- The browser explicitly acknowledges the versions it still holds.
+        -- A dropped page or a new connection must never cause missing land.
+        local land=entry.land
+        entry.land=nil
+        local signature=entry.packed or helpers.table_to_json(entry)
+        local landKey=land and helpers.table_to_json(land) or old.landKey
+        local same=old and signature==old.signature and landKey==old.landKey
+        if not same then revision=revision+1 end
+        local rev=same and old.rev or revision
+        cache[key]={signature=signature,landKey=landKey,rev=rev,tick=game.tick,
+          landTick=land and game.tick or old.landTick}
+        if known and same then
+          entry={x=x,y=y,live=true,keep=true}
+        elseif not known or landKey~=old.landKey then
+          entry.land=land
+        end
+        if view.delta then entry.rev=rev end
+      else
+        if view.near then cache[key]=nil end
+        if visible then entry.marks=Map.marks(p,x,y) end
+        local raw=p.force.get_chunk_chart(p.surface,loc)
+        entry.chart=raw and helpers.encode_string(raw) or nil
+      end
+    end
+    local cost=#helpers.table_to_json(entry)
+    if budget+cost>45000 and budget>0 then
+      cache[key]=nil
+      break
+    end
+    if cost>48000 then entry={x=x,y=y,chart=helpers.encode_string(p.force.get_chunk_chart(p.surface,loc))} end
+    budget=budget+cost
+    result.chunks[#result.chunks+1]=entry
+    i=i+1
+  end
+  result.next=i-1
+  result.last=i>#view.list
+  return result
+end
+return Atlas

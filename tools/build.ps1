@@ -14,7 +14,8 @@ if (-not $NoRestore) {
 }
 dotnet publish $project --no-restore -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:UseSharedCompilation=false -o $dist
 if($LASTEXITCODE -ne 0){throw 'Publish failed'}
-$files=@((Join-Path $dist 'FactoryPad.exe'), $zip)
+$portable=& (Join-Path $PSScriptRoot 'pack-script.ps1') -ModZip $zip
+$files=@((Join-Path $dist 'FactoryPad.exe'), $zip)+$portable
 $checksums=foreach($file in $files){
     $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
     "$hash  $([IO.Path]::GetFileName($file))"

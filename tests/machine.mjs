@@ -1,5 +1,6 @@
 import { setup, login, assert, delay, fixture, shot, waitGame, frame } from "./support.mjs";
 import { resetScenario } from "./scenario.mjs";
+import { touchDriver } from "./touch.mjs";
 
 await resetScenario();
 const side = 8.5;
@@ -29,7 +30,9 @@ const world = async (x, y) => {
 };
 try {
   await login(page, app.code);
-  await tap("#enterMap");
+  await page.waitForSelector("#screen[data-map=ready]");
+  await tap('[data-do="menu"]');
+  await tap('[data-do="video"]');
   await waitGame((s) => s.remote, "map ready");
   for (let i = 0; i < 5 && (await fixture()).zoom > 0.14; i++) await tap('[data-do="zoomOut"]');
   await delay(300);
@@ -50,16 +53,26 @@ try {
   await inspect((m) => m.recipe === "transport-belt", "choose the transport belt recipe");
   await tap('[data-panel="back"]');
   await waitGame((s) => s.gui === 0, "close recipe panel");
+  // Wiring belongs to the touch map. The optional video toolbar is for
+  // interacting with panels which have no touch equivalent.
+  await tap('#watchTools [data-do="stopVideo"]');
+  await page.waitForSelector("#screen[data-map=ready]");
+  const touch = await touchDriver(page);
+  await touch.pinch(0.62);
   for (const wire of ["red", "green"]) {
-    await tap('[data-do="' + wire + 'Wire"]');
+    await tap("#network");
+    await tap('[data-net="' + wire + 'Wire"]');
     await waitGame((s) => s.stack === wire + "-wire", "pick " + wire + " wire");
-    await world(side, -5.5);
-    await world(1.5, -5.5);
+    await touch.world(side, -5.5);
+    await touch.world(1.5, -5.5);
     await shot(page, "machine-wire-" + wire);
-    await tap('#tools [data-do="clear"]');
+    await tap('[data-do="clear"]');
     await waitGame((s) => !s.stack, "put the wire away");
     await inspect((m) => m[wire] === 1, "connect the " + wire + " wire");
   }
+  await tap('[data-do="menu"]');
+  await tap('[data-do="video"]');
+  await page.waitForSelector("#watchTools");
   await world(side, -5.5);
   const opened = await waitGame((s) => s.gui !== 0, "open assembling machine");
   console.log("Machine UI type", opened.gui);

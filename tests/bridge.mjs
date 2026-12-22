@@ -1,6 +1,7 @@
 // Real packaged mod + companion code + browser, with the final operating-system
 // window replaced by a recording surface. See live.mjs for actual window input.
 import { setup, login, delay, fixture, waitGame, assert } from "./support.mjs";
+import { touchDriver } from "./touch.mjs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import dgram from "node:dgram";
@@ -30,89 +31,100 @@ const game = spawn(
     "--enable-lua-udp",
     "34878",
     "--test-ticks",
-    "150000",
+    "350000",
   ],
   { windowsHide: true, stdio: "ignore" }
 );
 const finished = once(game, "exit");
 try {
-  const phone = await app.open(true, 844, 390);
+  const phone = await app.open(true, 844, 430);
+  let binary = 0,
+    cargo = 0,
+    reused = 0;
+  phone.on("websocket", (socket) =>
+    socket.on("framereceived", ({ payload }) => {
+      if (typeof payload !== "string") binary++;
+      else {
+        const m = JSON.parse(payload);
+        if (m.type === "atlas") {
+          if (m.data?.belts && m.data.count > 100) cargo++;
+          if (Object.values(m.data?.chunks || {}).some((c) => c.keep)) reused++;
+        }
+        if (m.error || m.data?.error || m.type === "notice") console.log(m.text || m.error || m.data?.error);
+      }
+    })
+  );
   await login(phone, app.code);
-  await phone.waitForSelector("#enterMap", { timeout: 12000 });
+  await phone.waitForSelector("#screen[data-map=ready]", { timeout: 12000 });
   const start = await fixture();
   assert.equal(start.scenario, "pad-test");
   const mark = (name) => sock.send("PAD-TEST-" + name + ":" + start.seed, 34878, "127.0.0.1");
-  const tap = async (id) => {
-    await phone.tap('#tools [data-do="' + id + '"]');
-    await delay(190);
-  };
-  await phone.tap("#enterMap");
-  await phone.waitForSelector("#cover", { state: "hidden" });
+  const { enter, tool, tap, point, world, view, pinch, drag } = await touchDriver(phone);
+  await enter();
   const entered = await waitGame((s) => s.remote, "real remote-view entry from the browser");
-  const screen = await phone.locator("#screen").boundingBox();
-  const center = { x: screen.x + screen.width / 2, y: screen.y + screen.height / 2 };
-  const cdp = await phone.context().newCDPSession(phone);
-  const finger = async (type, p) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ id: 1, ...p }] : [] });
-  await finger("touchStart", center);
-  await finger("touchMove", { x: center.x + 90, y: center.y });
-  await finger("touchEnd");
-  const shifted = await waitGame(
-    (s) => s.camera.x < entered.camera.x - 1,
-    "browser pan changes the actual game camera"
-  );
-  assert.deepEqual(shifted.physical, entered.physical);
-  await phone.tap('[data-do="zoomIn"]');
-  await waitGame((s) => s.zoom > entered.zoom, "browser zoom");
-  await tap("build");
-  await phone.tap('[data-item="steel-chest"]');
+  const pos = await view();
+  await drag({ x: pos.cx, y: pos.cy }, { x: pos.cx + 90, y: pos.cy + 18 });
+  await pinch(0.76);
+  const shifted = await view();
+  assert(shifted.x < pos.x - 2 && shifted.px < pos.px);
+  assert.deepEqual((await fixture()).camera, entered.camera);
+  assert.deepEqual((await fixture()).physical, entered.physical);
+  assert.equal((await fixture()).zoom, entered.zoom);
+  await tool("fit");
+  await tool("build");
+  await tap('[data-item="steel-chest"]');
   await waitGame((s) => s.holding === "steel-chest", "localised picker selects the actual ghost");
   assert.deepEqual((await app.probe()).events, [], "panning and picking must not send a mouse click");
-  await phone.touchscreen.tap(center.x, center.y);
-  await delay(350);
-  const first = (await app.probe()).events;
-  assert.deepEqual(
-    first.map((e) => e.msg),
-    [0x200, 0x200, 0x201, 0x202]
-  );
-  assert(Math.abs((first[2].data & 0xffff) - 960) < 3 && Math.abs((first[2].data >>> 16) - 540) < 3);
-  console.log("PASS centered click and native left button messages");
+  await world(2.5, 1.5);
+  await waitGame((s) => s.count === 1, "data click makes a ghost with no mouse messages");
   mark("PLANNER");
   await waitGame((s) => s.stack === "deconstruction-planner", "real native planner in cursor");
-  await phone.touchscreen.tap(center.x, center.y);
-  await waitGame((s) => !s.stack, "unarmed touch clears native planner");
-  assert((await app.probe()).events.every((e) => e.msg === 0x200));
-  mark("PLANNER");
-  await waitGame((s) => s.stack === "deconstruction-planner", "planner reselected");
-  await delay(400);
-  await tap("remove");
+  await phone.waitForFunction(() => document.querySelector("#tool").textContent.includes("请先点拆除"));
+  await world(2.5, 1.5);
+  await waitGame((s) => !s.stack && s.count === 1, "unarmed touch clears the native planner without removal");
+  await tool("remove");
   await phone.waitForSelector(".removing");
-  await finger("touchStart", center);
-  await delay(470);
-  await finger("touchMove", { x: center.x + 70, y: center.y + 25 });
-  await finger("touchEnd");
-  await delay(250);
-  const drag = (await app.probe()).events;
-  assert.deepEqual(
-    drag.filter((e) => e.msg !== 0x200).map((e) => e.msg),
-    [0x201, 0x202]
-  );
-  console.log("PASS only armed touch holds and releases the left button");
-  await tap("clear");
-  await tap("copy");
-  assert.deepEqual(
-    (await app.probe()).events.map((e) => [e.msg, e.key]),
-    [
-      [256, 17],
-      [256, 67],
-      [257, 67],
-      [257, 17],
-    ]
-  );
+  await drag(await point(1.5, 0.5), await point(3.5, 2.5), { hold: 490 });
+  await phone.waitForSelector("#draftApply:enabled");
+  assert.equal((await fixture()).count, 1);
+  await tap("#draftApply");
+  await waitGame((s) => s.count === 0, "armed touch removes the ghost after confirmation");
+  await tool("copy");
+  await waitGame((s) => s.stack === "copy-paste-tool", "copy uses a game tool through Lua");
+  await tool("clear");
+  await tap("#deckGrip");
+  await phone.waitForSelector("#quickSlots button:enabled");
+  await tap("#pageNext");
+  await phone.waitForFunction(() => document.querySelector("#quickPage").textContent === "2 / 10");
+  await tap("#deckGrip");
+  assert.deepEqual((await app.probe()).events, []);
+  assert.equal(binary, 0);
+  console.log("PASS data commands through the EXE without sending window input or video");
+  mark("BELTS");
+  for (let i = 0; i < 50 && (cargo < 2 || !reused); i++) await delay(100);
+  assert(cargo >= 2 && reused > 0, "expected both belt samples and unchanged map chunks");
+  assert.equal(binary, 0);
+  console.log("PASS belt samples and map reuse through the desktop host", cargo, reused);
+  await tool("menu");
+  await tool("video");
+  await phone.waitForSelector("#watchTools");
+  await delay(200);
+  assert(binary > 0);
+  const previousCargo = cargo;
+  await delay(220);
+  assert.equal(cargo, previousCargo, "stream mode must suspend belt traffic");
+  await tool("stopVideo");
+  await phone.waitForSelector("#screen[data-map=ready]");
+  await delay(260);
+  const frames = binary;
+  await delay(450);
+  assert.equal(binary, frames);
+  assert(cargo > previousCargo, "resuming the map must restore belt samples");
+  console.log("PASS explicit video starts and stops");
   await phone.close();
   await delay(550);
   const pc = await app.open(false, 1280, 800);
-  await login(pc, app.code);
+  await login(pc, app.code, "desktop");
   await pc.waitForSelector("#player");
   await pc.waitForSelector("#cover", { state: "hidden" });
   await pc.keyboard.down("KeyW");
@@ -127,7 +139,7 @@ try {
   assert(after.some((e) => e.msg === 0x205) && after.some((e) => e.msg === 257 && e.key === 87));
   assert(after.every((e) => e.release));
   await pc.waitForSelector("#cover", { state: "hidden" });
-  console.log("PASS focus loss releases all keys and buttons");
+  console.log("PASS unavailable session releases all keys and buttons");
   await pc.keyboard.up("KeyW");
   await pc.mouse.up({ button: "right" });
   await pc.keyboard.down("KeyD");

@@ -5,6 +5,25 @@ function Camera.reset()
   gesture = nil
 end
 
+function Camera.point(p, u, v)
+  if type(u)~="number" or type(v)~="number" or u<0 or v<0 or u>1 or v>1 then return end
+  local d, center=p.display_resolution,p.position
+  local px=32*p.display_density_scale*p.zoom
+  return {x=center.x+(u-0.5)*d.width/px,y=center.y+(v-0.5)*d.height/px}
+end
+
+-- Data mode owns a separate viewport on the phone. Coordinates are absolute
+-- map positions on the currently verified surface. Native-video mode keeps
+-- using the host's camera and fractions of the game window.
+function Camera.input(p,cmd,first)
+  local x,y=cmd.x,cmd.y
+  if first then x,y=cmd.ax,cmd.ay end
+  if not cmd.world then return Camera.point(p,x,y) end
+  if cmd.surface~=p.surface.name or type(x)~="number" or type(y)~="number"
+     or math.abs(x)>=1000000 or math.abs(y)>=1000000 then return end
+  return {x=x,y=y}
+end
+
 -- Each packet describes the entire gesture so a missing intermediate datagram
 -- cannot accumulate drift. The same map point stays under the fingers.
 function Camera.view(p, request)

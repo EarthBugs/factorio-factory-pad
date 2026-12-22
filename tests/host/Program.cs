@@ -13,6 +13,29 @@ internal static class Checks
     [STAThread]
     public static void Main(string[] args)
     {
+        if (args is ["--address", var expected])
+        {
+            string[] lines = Console.ReadLine()!.Split('/');
+            Assert(lines.Length == 33 && lines.All(s => s.Length == 33), "QR dimensions");
+            const int side = 33 * 7;
+            byte[] raster = new byte[side * side * 3];
+            for (int i = 0; i < raster.Length; i++)
+                raster[i] = lines[i / 3 / side / 7][i / 3 % side / 7] == '1' ? (byte)0 : (byte)255;
+            var qr = new BarcodeReaderGeneric().Decode(raster, side, side, RGBLuminanceSource.BitmapFormat.RGB24);
+            Assert(qr?.Text == expected, "QR payload");
+            Console.WriteLine("PASS in-game panel QR scan " + qr!.Text);
+            return;
+        }
+        if (args is ["--icons", var executable])
+        {
+            IconChecks.Run(executable);
+            return;
+        }
+        if (args is ["--stream"])
+        {
+            StreamingChecks.Run().GetAwaiter().GetResult();
+            return;
+        }
         if (args is ["--bridge"])
         {
             Bridge.Run().GetAwaiter().GetResult();
@@ -29,6 +52,21 @@ internal static class Checks
         var subnet = new Network(IPAddress.Parse("10.0.0.10"), 27, "LAN");
         Assert(subnet.Allows(IPAddress.Parse("10.0.0.31")) && !subnet.Allows(IPAddress.Parse("10.0.0.32")), "non-byte subnet");
         Assert(!Network.Local.Allows(network.Address), "local mode");
+        var extra = SubnetExemptions.Parse("172.16.7.8/16; 192.168.13.27/27, 172.16.0.0/16");
+        Assert(extra.Text == "172.16.0.0/16, 192.168.13.0/27", "canonical CIDRs");
+        foreach (var ip in new[] { "172.16.0.9", "172.16.255.254", "192.168.13.31", "192.168.12.11" })
+            Assert(network.Allows(IPAddress.Parse(ip), extra), "allowed: " + ip);
+        foreach (var ip in new[] { "172.15.255.254", "172.17.0.1", "192.168.13.32", "8.8.8.8" })
+            Assert(!network.Allows(IPAddress.Parse(ip), extra), "blocked: " + ip);
+        Assert(!Network.Local.Allows(IPAddress.Parse("172.16.0.9"), extra), "local ignores exemptions");
+        foreach (var bad in new[] { "0.0.0.0/0", "172.16.0.0/11", "192.168.0.0/15", "10.0.0.1/33",
+            "192.168.256.1/32", "::ffff:172.16.0.0/112", "172.16.0/16", "10.0.0.0/8,8.8.8.8/32" })
+        {
+            bool rejected = false;
+            try { SubnetExemptions.Parse(bad); }
+            catch (ArgumentException) { rejected = true; }
+            Assert(rejected, "must reject: " + bad);
+        }
         Console.WriteLine("PASS LAN boundaries");
         foreach (string key in new[] { "MetaLeft", "OSLeft", "Process", "LaunchMail", "BrowserHome", "F24", "Win", "Super", "Power", "Key1" })
             Assert(NativeInput.VirtualKey(key) == 0, key);
@@ -61,21 +99,25 @@ internal static class Checks
         Console.WriteLine("PASS machine panel boundaries and numeric input");
         var asm = typeof(Dashboard).Assembly;
         string[] names = asm.GetManifestResourceNames();
-        foreach (string path in new[] { "Web/index.html", "Web/gestures.js", "Web/panel.js", "Web/locale.js", "Web/app.css", "Web/app.js", "Web/logo.svg", "Licenses/QRCoder.txt", "Licenses/FactoryPad.txt", "Licenses/DotNet.txt" })
+        Assert(names.Contains("Web/stream.js"), "streaming player");
+        foreach (string path in new[] { "Web/index.html", "Web/gestures.js", "Web/panel.js", "Web/atlas.js", "Web/drawers.js", "Web/networks.js", "Web/review.js", "Web/plans.js", "Web/station.js", "Web/overview.js", "Web/transport.js", "Web/world.js", "Web/buildings.js", "Web/widgets.js", "Web/machines.js", "Web/game-icons.js", "Web/belt-items.js", "Web/icons-logistics.js", "Web/icons-factory.js", "Web/icons-materials.js", "Web/icons-tools.js", "Web/locale.js", "Web/app.css", "Web/app.js", "Web/logo.svg", "Licenses/QRCoder.txt", "Licenses/FactoryPad.txt", "Licenses/DotNet.txt" })
             Assert(names.Contains(path), path);
         Assert(names.All(n => n.StartsWith("Web/") || n.StartsWith("Licenses/")), "unexpected assembly resource");
         Console.WriteLine("PASS self-contained assets and licenses");
 
         // Render the form in memory. The IP and pairing value are fixtures.
         foreach (bool chinese in new[] { true, false })
+        foreach (bool requiresCode in new[] { true, false })
         {
             var previewNetwork = new Network(IPAddress.Parse("192.168.255.254"), 24, chinese ? "家庭网络" : "Home network");
             using var form = new Dashboard(previewNetwork, chinese);
+            Assert(form.Controls.OfType<CheckBox>().Single(c => c.Name == "allowBackground").Checked, "Background default");
             var selector = form.Controls.OfType<Button>().Single(c => c.Name == "network");
             Assert(selector.Text.Contains(previewNetwork.ToString()), "Missing network selector");
             const string url = "http://192.168.255.254:34870/";
-            const string payload = url + "#0123456789ABCDEF0123456789ABCDEF01234567";
-            form.DisplayPairing(url, "12345678", payload);
+            string payload = requiresCode ? url + "#0123456789ABCDEF0123456789ABCDEF01234567" : url;
+            form.DisplayPairing(url, requiresCode ? "12345678" : "", payload);
+            Assert(form.Controls.OfType<CheckBox>().Single(c => c.Name == "requirePairingCode").Checked == requiresCode, "Pairing checkbox");
             static void Realize(Control c)
             {
                 _ = c.Handle;
@@ -88,7 +130,7 @@ internal static class Checks
             form.DrawToBitmap(canvas, new Rectangle(Point.Empty, canvas.Size));
             var output = Path.GetFullPath("agent/temp/dashboard");
             Directory.CreateDirectory(output);
-            canvas.Save(Path.Combine(output, chinese ? "preview.png" : "preview-en.png"), System.Drawing.Imaging.ImageFormat.Png);
+            canvas.Save(Path.Combine(output, (requiresCode ? "preview" : "no-code")+(chinese ? ".png" : "-en.png")), System.Drawing.Imaging.ImageFormat.Png);
             var rgb = new byte[3 * canvas.Width * canvas.Height];
             var pos = 0;
             for (int y = 0; y < canvas.Height; ++y) for (int x = 0; x < canvas.Width; ++x)

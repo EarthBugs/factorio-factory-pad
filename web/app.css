@@ -10,6 +10,7 @@
   --fg: #fff3d9;
   --muted: #d4d1cd;
   --gold: #ffb13c;
+  --handle: repeating-linear-gradient(90deg, #272627 0 1px, #3b3a3a 1px 2px, #302f30 2px 3px);
   --green: #80dc72;
   --red: #ff7562;
   --raised: inset 0 2px #fff5, inset 2px 0 #fff2, inset -2px 0 #0003, inset 0 -3px #0006, 0 1px 2px #000a;
@@ -33,6 +34,7 @@ main {
   width: 100%;
   margin: 0;
   overflow: hidden;
+  overflow: clip;
   overscroll-behavior: none;
 }
 body {
@@ -72,8 +74,16 @@ button {
   }
 }
 button:active {
-  transform: translateY(1px);
+  transform: translateY(1px) scale(0.95);
+  filter: brightness(1.18);
   box-shadow: var(--recess);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition:
+      transform 100ms ease-out,
+      filter 100ms ease-out;
+  }
 }
 button:disabled {
   opacity: 0.38;
@@ -252,10 +262,12 @@ small svg {
 }
 #player {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   position: relative;
 }
 header {
+  min-width: 0;
   gap: 5px;
   background: var(--plate);
   box-shadow: var(--frame);
@@ -297,8 +309,10 @@ header button.on {
   box-shadow: 0 0 8px #67e2ba66;
 }
 #tool {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   font-size: 14px;
   font-weight: 600;
@@ -313,6 +327,7 @@ header button.on {
 }
 #stage {
   position: relative;
+  min-width: 0;
   overflow: hidden;
   touch-action: none;
 }
@@ -416,35 +431,58 @@ header button.on {
   width: 40px;
   height: 40px;
   transform: translate(-50%, -50%);
-  border-radius: 50%;
-  border: 2px solid var(--gold);
-  box-shadow:
-    0 0 0 2px #0006,
-    inset 0 0 0 1px #0006;
+  color: #ffdf32;
+  filter: drop-shadow(0 0 1px #462400) drop-shadow(0 1px 1px #241400);
+}
+#feedback i {
+  display: block;
+  position: absolute;
+  width: min(34%, 18px);
+  height: min(34%, 18px);
+  border: 0 solid currentColor;
+  border-width: var(--edge, 3px) 0 0 var(--edge, 3px);
+  border-top-left-radius: 65%;
+  box-shadow: inset 1px 1px #fa8a27;
+}
+#feedback i:nth-child(1) {
+  left: 0;
+  top: 0;
+}
+#feedback i:nth-child(2) {
+  right: 0;
+  top: 0;
+  transform: scaleX(-1);
+}
+#feedback i:nth-child(3) {
+  left: 0;
+  bottom: 0;
+  transform: scaleY(-1);
+}
+#feedback i:nth-child(4) {
+  right: 0;
+  bottom: 0;
+  transform: scale(-1);
 }
 #feedback.waiting {
-  animation: hold var(--delay) ease-out forwards;
+  animation: hold var(--delay) ease-out both;
 }
 #feedback.tap {
-  animation: tap 0.32s ease-out forwards;
+  animation: tap 0.32s ease-out both;
 }
 @keyframes hold {
   from {
-    width: 24px;
-    height: 24px;
-    opacity: 0.15;
+    opacity: 0.4;
   }
   to {
     opacity: 1;
   }
 }
 @keyframes tap {
-  from {
+  0%,
+  47% {
     opacity: 1;
   }
   to {
-    width: 70px;
-    height: 70px;
     opacity: 0;
   }
 }
@@ -548,9 +586,6 @@ header button.on {
 .removing #tool {
   color: #ff9587;
 }
-.removing #feedback {
-  border-color: var(--red);
-}
 #player:not(.touch) #tools,
 #player:not(.touch) #zoom {
   display: none;
@@ -596,7 +631,7 @@ header button.on {
   content: "";
   flex: 1;
   height: 18px;
-  background: repeating-linear-gradient(to right, #272625 0 2px, #3c3a39 2px 4px);
+  background: var(--handle);
 }
 #catalog {
   display: grid;
@@ -626,21 +661,24 @@ header button.on {
   color: white;
   outline: none;
 }
-#groups {
+.itemGroups {
   display: flex;
   gap: 6px;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  min-width: 0;
   scrollbar-width: thin;
   padding: 11px 0;
   flex-shrink: 0;
 }
-#groups button {
+.itemGroups button {
   white-space: nowrap;
-  min-height: 39px;
+  min-height: 42px;
   color: #211e1b;
   font-size: 14px;
 }
-#groups .on {
+.itemGroups .on {
   color: #221d15;
   background: var(--gold);
 }
@@ -909,5 +947,3560 @@ dd {
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0s !important;
+  }
+}
+
+/* Five stable thumb positions. Tools that depend on the cursor sit above them. */
+#tools {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+#tools [data-do="build"] {
+  background: linear-gradient(#ffcc68, #e79e38);
+}
+#tools [data-do="clipboard"] {
+  background: linear-gradient(#7194b3, #446c90);
+  color: white;
+}
+#tools [data-do="clipboard"][aria-expanded="true"] {
+  box-shadow: var(--recess);
+  background: var(--gold);
+  color: #221a11;
+}
+#context {
+  position: absolute;
+  bottom: 8px;
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  z-index: 3;
+  background: #343333f7;
+  border: 1px solid #151413;
+  box-shadow: var(--frame);
+}
+#context {
+  right: calc(var(--safe-r) + var(--tool-x, 0px));
+  bottom: calc(8px + var(--tool-y, 0px));
+}
+#clipboard {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+#blueprints #clipboard button {
+  min-width: 0;
+  padding-inline: 2px;
+  height: 56px;
+  font-size: clamp(12px, 3.2vw, 14px);
+  line-height: 1.05;
+}
+.side #clipboard {
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 100%;
+}
+.side #blueprints #clipboard button {
+  height: clamp(38px, 15dvh, 55px);
+  min-height: 38px;
+  flex-direction: row;
+  justify-content: flex-start;
+  padding-inline: 10px;
+  gap: 8px;
+}
+:is(#context, #clipboard) button {
+  min-width: 66px;
+  min-height: 50px;
+  font-size: 12px;
+  padding: 3px 9px;
+  flex-direction: column;
+  gap: 2px;
+}
+#clipboard [data-do="paste"] {
+  background: #6fa7d3;
+}
+#clipboard [data-do="upgrade"] {
+  background: #98c886;
+}
+#clipboard [data-do="plans"],
+#draftSave {
+  background: #98bbe3;
+}
+#plans {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#plans .heading {
+  margin-bottom: 0;
+}
+#planPath,
+#planPages,
+.planInput,
+.planRow,
+.planItem,
+.planIcons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#plans button {
+  min-height: 42px;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+#planPath strong,
+.planInput input,
+.planText,
+.planItem {
+  min-width: 0;
+  flex: 1;
+}
+#planPath strong,
+.planText strong,
+.planText small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.planInput input {
+  height: 44px;
+  font-size: 16px;
+  padding: 6px;
+}
+#planList {
+  flex: 1;
+  min-height: 52px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: #242322;
+  box-shadow: var(--recess);
+}
+#planList p {
+  font-size: 14px;
+  padding: 12px;
+}
+.planRow {
+  background: #484745;
+  margin-bottom: 4px;
+  padding: 3px;
+}
+#plans .planItem {
+  justify-content: flex-start;
+  text-align: left;
+  padding: 5px 6px;
+  color: #f7eddb;
+  background: #51504e;
+  font-size: 14px;
+}
+.planText small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.planItem b,
+#planPath strong {
+  color: var(--gold);
+}
+.planItem b {
+  font-size: 24px;
+}
+.planIcons {
+  display: grid;
+  grid-template-columns: repeat(2, 20px);
+  gap: 1px;
+}
+.planIcons .partIcon {
+  width: 20px;
+  height: 20px;
+}
+#planPages {
+  justify-content: center;
+  gap: 14px;
+}
+.planInput .good,
+#plans .planUse {
+  background: var(--green);
+}
+#context [data-do="clear"] {
+  background: #dcb995;
+}
+#ink,
+#selection {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.knob {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.knob::before {
+  content: "";
+  width: 15px;
+  height: 15px;
+  background: var(--guide);
+  border: 2px solid #fff;
+  box-shadow:
+    0 0 0 2px #171819,
+    0 3px 4px #0007;
+  border-radius: 50%;
+}
+.knob:active::before {
+  transform: scale(1.32);
+}
+#draftBar,
+#targeting {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  z-index: 5;
+  max-width: calc(100% - 12px);
+  width: max-content;
+  box-shadow: var(--frame);
+  background: #353333fa;
+  border: 1px solid #111;
+  touch-action: manipulation;
+}
+#draftBar button,
+#targeting button {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 14px;
+  line-height: 1.15;
+  padding: 4px 10px;
+}
+#draftBar {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: min(254px, calc(100% - 12px));
+}
+#draftBar:has(#pasteConflict:not([hidden])) {
+  width: min(338px, calc(100% - 12px));
+}
+#pasteConflict [role="alert"] {
+  padding: 7px 10px;
+  background: #222121;
+  border-left: 3px solid var(--gold);
+  box-shadow: var(--recess);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  max-height: min(112px, 31dvh);
+  overflow-y: auto;
+}
+#pasteReason {
+  display: block;
+  color: #ffca78;
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+.pasteActions {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+}
+#pasteForce {
+  background: var(--gold);
+}
+#draftBar #pasteAdjust,
+#draftBar #pasteForce {
+  white-space: normal;
+}
+/* Keep a narrow landscape preview in reach above the message. */
+@media (orientation: landscape) and (max-height: 460px) and (min-width: 540px) {
+  #draftBar:has(#pasteConflict:not([hidden])) {
+    display: grid;
+    width: 410px;
+    grid-template-columns: 1.05fr 1.95fr 44px 1fr 0.85fr 1.1fr;
+  }
+  #draftBar:has(#pasteConflict:not([hidden])) :is(#pasteConflict, .pasteActions, #draftConfirm) {
+    display: contents;
+  }
+  #pasteConflict [role="alert"] {
+    grid-column: 1 / -1;
+    padding: 5px 8px;
+  }
+  #draftBar:has(#pasteConflict:not([hidden])) button {
+    font-size: 12px;
+    padding: 2px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+#draftChoices,
+#draftConfirm {
+  display: flex;
+  gap: 3px;
+}
+#draftBar button {
+  padding: 4px 7px;
+  flex: auto;
+  gap: 3px;
+  font-size: 13px;
+}
+#draftChoices button {
+  flex: 1;
+}
+#draftChoices svg {
+  width: 16px;
+  height: 16px;
+}
+#draftChoices [aria-pressed="true"] {
+  background: var(--gold);
+  box-shadow: var(--recess);
+}
+#draftChoices [aria-pressed="false"] {
+  background: #62615f;
+  color: #f5e7ce;
+}
+.upgradeTo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #adf498;
+  margin-top: 3px;
+}
+.upgradeTo .partIcon {
+  width: 24px;
+  height: 24px;
+}
+@media (max-width: 355px) {
+  #draftBar button {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  #draftChoices i {
+    display: none;
+  }
+}
+#draftApply {
+  background: var(--green);
+}
+#draftApply.danger {
+  background: #ee7059;
+}
+#draftInfo {
+  background: #6a6968;
+  color: #fff2d9;
+}
+#targeting {
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  padding-left: 12px;
+  gap: 10px;
+  font-size: 13px;
+}
+#targeting button {
+  white-space: nowrap;
+}
+#player.reviewing #context {
+  display: none;
+}
+#details {
+  max-height: min(80dvh, 640px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#totals {
+  margin-bottom: 8px;
+  color: var(--gold);
+  font-size: 14px;
+}
+#breakdown,
+.netTable {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #201f1f;
+  box-shadow: var(--recess);
+  padding: 4px;
+  scrollbar-width: thin;
+}
+#breakdown > div,
+.netItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  padding: 5px 8px;
+}
+#breakdown > div,
+.netRow {
+  margin-bottom: 2px;
+  background: #41403f;
+}
+#breakdown span,
+.netItem strong {
+  overflow-wrap: anywhere;
+}
+#breakdown b,
+.netItem b {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #ffdc98;
+  font:
+    700 15px ui-monospace,
+    monospace;
+}
+#watchTools {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px var(--safe-r) max(6px, env(safe-area-inset-bottom)) var(--safe-l);
+  box-shadow: var(--frame);
+  background: var(--plate);
+}
+#watchTools button {
+  flex: 1;
+  max-width: 230px;
+}
+#net {
+  width: min(100%, 580px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: min(100%, 750px);
+}
+.netLocation,
+.netFilters,
+.netSummary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-bottom: 8px;
+}
+.netLocation .coords {
+  flex: 1;
+  font:
+    12px ui-monospace,
+    monospace;
+  text-align: center;
+  color: #ffdb9e;
+}
+.netLocation button,
+.netFilters button {
+  font-size: 13px;
+  min-width: 42px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.redLink {
+  color: #450906;
+  background: #e8a196;
+}
+.greenLink {
+  color: #122c10;
+  background: #9ad28c;
+}
+.netFilters .stationSearch {
+  margin: 0;
+  flex: 1;
+}
+.netSummary {
+  padding: 6px 8px;
+  line-height: 1.45;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #f0d5ae;
+  background: #262625;
+  box-shadow: var(--recess);
+  max-height: 19dvh;
+  overflow: auto;
+}
+.netSummary small {
+  text-align: left;
+}
+#net .red {
+  color: #ff9a8d;
+}
+#net .green {
+  color: #a0ee93;
+}
+.netRow {
+  padding: 2px;
+}
+.netTable {
+  flex: 1;
+}
+.netTable p {
+  text-align: center;
+  padding: 15px 6px;
+  font-size: 14px;
+}
+.netItem span {
+  font-size: 12px;
+}
+.netCounts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.netCounts span {
+  background: #302f2e;
+  padding: 5px 1px 3px;
+}
+.netCounts b {
+  display: block;
+  font:
+    600 13px ui-monospace,
+    monospace;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.netNeed,
+.netMissing {
+  font-size: 13px;
+  color: #cce2b6;
+  padding: 6px;
+}
+.netMissing {
+  color: #ffac97;
+}
+#toast {
+  z-index: 15;
+  bottom: calc(79px + env(safe-area-inset-bottom));
+  max-width: min(88%, 470px);
+}
+#shade:not([hidden]) ~ #toast {
+  bottom: max(24px, env(safe-area-inset-bottom));
+}
+#player.pocket #performance {
+  font: 600 12px system-ui;
+  color: #f4d291;
+}
+.partIcon {
+  display: inline-block;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  pointer-events: none;
+}
+#items,
+.pickGrid {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  gap: 4px;
+  overflow: auto;
+  padding: 6px;
+  background: #202020;
+  box-shadow: var(--recess);
+  overscroll-behavior: contain;
+}
+#items button,
+.pickGrid button {
+  min-width: 0;
+  min-height: 78px;
+  padding: 6px 3px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  background: linear-gradient(#686868, #535252);
+  box-shadow: var(--raised);
+  color: #fff4df;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+#items button.on,
+.pickGrid button:active {
+  background: var(--gold);
+  color: #211b16;
+}
+.itemGroups button {
+  flex-shrink: 0;
+}
+#station .itemGroups {
+  padding: 0 0 8px;
+}
+#station .itemGroups button {
+  padding-inline: 13px;
+}
+.pickGrid p {
+  grid-column: 1/-1;
+  text-align: center;
+}
+#station {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 548px);
+  height: min(100%, 670px);
+  padding: 12px;
+  overflow: hidden;
+}
+#station .heading {
+  margin-bottom: 8px;
+  flex: none;
+}
+#station .heading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 17px;
+  line-height: 1.16;
+}
+.closeStation,
+.backChoice {
+  font: 600 27px/1 system-ui;
+}
+.segment {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 8px;
+  flex: none;
+}
+.segment:empty {
+  display: none;
+}
+.segment button {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  padding: 4px 7px;
+}
+.stationTabs {
+  flex-wrap: wrap;
+}
+.stationTabs button {
+  flex: 1 0 auto;
+  padding-inline: 5px;
+  font-size: 13px;
+}
+.segment .on,
+.accent {
+  background: var(--gold);
+  color: #211b16;
+}
+.deviceBody {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 0 2px 8px;
+  overscroll-behavior: contain;
+}
+.machineStatus,
+.recipeLine,
+.slotActions,
+.recipeParts,
+.component {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.machineStatus {
+  justify-content: space-between;
+  padding: 6px 4px 11px;
+  color: #f0d5ae;
+  font-size: 13px;
+}
+.machineStatus small {
+  margin: 0;
+  white-space: nowrap;
+  padding: 0;
+}
+.recipeLine {
+  justify-content: space-between;
+}
+.recipeLine button,
+.slotActions button {
+  padding: 5px 11px;
+  font-size: 14px;
+}
+.recipeLine .component {
+  font-size: 15px;
+  font-weight: bold;
+}
+.recipeParts {
+  padding: 8px 0;
+  font-size: 13px;
+}
+.recipeParts .arrow {
+  font-weight: 700;
+  color: #f4bf6c;
+}
+.recipeParts .component {
+  padding: 4px 7px;
+  background: #211f1f;
+  box-shadow: var(--recess);
+}
+.component {
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+}
+.component span {
+  overflow-wrap: anywhere;
+}
+.component .partIcon {
+  width: 28px;
+  height: 28px;
+}
+.amount {
+  font:
+    700 14px ui-monospace,
+    monospace;
+  color: #ffe6ae;
+}
+.deviceBody progress {
+  width: 100%;
+  height: 10px;
+  accent-color: var(--green);
+}
+.deviceBody h3 {
+  font-size: 14px;
+  margin: 13px 0 6px;
+  color: #e9d5b2;
+}
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(45px, 1fr));
+  /* The full-width editor follows the selected button in the DOM. Fill
+     unused cells on its row first, including after an orientation change. */
+  grid-auto-flow: row dense;
+  gap: 2px;
+  padding: 4px;
+  box-shadow: var(--recess);
+  background: #201f1e;
+}
+.slotGrid .slot {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  aspect-ratio: 1;
+  box-shadow: var(--raised);
+  background: #656463;
+}
+.slotGrid .slot b,
+.slotGrid .slot em {
+  position: absolute;
+  right: 3px;
+  bottom: 0;
+  color: white;
+  text-shadow:
+    1px 1px #000,
+    -1px -1px #000,
+    0 1px 2px #000;
+  line-height: 1.4;
+  font-size: 14px;
+}
+.slotGrid .slot em {
+  top: 1px;
+  bottom: auto;
+  color: #a1f287;
+  background: #1c261edb;
+  font-style: normal;
+  padding: 0 3px;
+}
+.slotGrid .slot .take {
+  color: #ff907d;
+}
+.slotGrid .slot.locked {
+  background: #864b47;
+}
+.slotGrid .slot.chosen {
+  background: #b97c37;
+  outline: 2px solid #ffb03f;
+  outline-offset: -2px;
+}
+.slotEditor {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(94px, auto) 44px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 1px 5px 6px;
+  scroll-margin-top: 62px;
+}
+.slotLabel {
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  color: #fce7c2;
+}
+.slotLabel .component {
+  font-size: 13px;
+  gap: 4px;
+  color: var(--fg);
+}
+.slotEditor .slotActions {
+  margin-top: 0;
+  font-size: 14px;
+}
+.slotStock {
+  grid-column: 1 / -1;
+  padding: 6px 4px 1px 0;
+  border-top: 1px solid #4f4e4c;
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.stockTitle,
+.stockCounts span {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.stockTitle strong,
+.pickerStock {
+  color: var(--gold);
+  white-space: nowrap;
+}
+.stockTitle span {
+  overflow-wrap: anywhere;
+}
+.stockCounts {
+  display: grid;
+  gap: 3px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  margin: 5px 0 0;
+}
+.slotStock b {
+  margin-left: auto;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.stockTitle b {
+  color: #a4e797;
+  font-size: 16px;
+}
+.slotStock .shortage {
+  color: var(--red);
+}
+.slotStock small {
+  display: block;
+  margin-top: 4px;
+}
+.slotActions {
+  margin-top: 8px;
+  gap: 4px;
+}
+.slotActions button {
+  flex: 1;
+  min-width: 72px;
+}
+.slotEditor > button {
+  padding: 0;
+  font-size: 21px;
+}
+#station .fine {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 9px 0;
+}
+.nativeButton {
+  margin-top: 15px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--muted);
+  background: #464646;
+}
+.stationSearch,
+.conditionRow select {
+  min-width: 0;
+  min-height: 44px;
+  background: #1f1e1d;
+  color: #fff;
+  font: 500 16px system-ui;
+  padding: 6px 11px;
+  border: 1px solid #111;
+  box-shadow: var(--recess);
+  border-radius: 2px;
+}
+.stationSearch {
+  margin-bottom: 9px;
+  width: 100%;
+}
+.stationSearch:focus {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+.amountBar {
+  flex: none;
+  background: #313030;
+  border-top: 1px solid #121212;
+  box-shadow: inset 0 1px #575656;
+  padding: 5px 0 0;
+}
+.currentSelection,
+.amountRow,
+.sectionButtons,
+.requestLine,
+.controlField {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.currentSelection {
+  font-size: 13px;
+  min-height: 28px;
+  padding: 0 4px 4px;
+  justify-content: space-between;
+}
+.currentSelection .component span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amountBar button,
+.controlField button,
+.sectionButtons button,
+.requestLine button {
+  min-width: 42px;
+  min-height: 43px;
+  padding: 4px 9px;
+  font-size: 14px;
+}
+.amountBar input,
+.controlField input,
+.controlField select {
+  flex: 1;
+  border: 1px solid #141414;
+  box-shadow: var(--recess);
+  font: 16px system-ui;
+  background: #201f1e;
+  color: #f8ecdc;
+  padding: 4px 8px;
+  width: 0;
+  min-width: 0;
+  min-height: 43px;
+}
+.amountBar input {
+  text-align: center;
+}
+.amountBar [data-op="confirmAmount"] {
+  background: var(--green);
+  min-width: 58px;
+}
+.amountBar [aria-pressed="true"] {
+  background: var(--gold);
+}
+.pickGrid button.chosen {
+  background: var(--gold);
+  color: #191816;
+  box-shadow: var(--recess);
+}
+.controlField {
+  padding: 5px 0;
+  border-bottom: 1px solid #201e1e;
+  font-size: 13px;
+}
+.controlField > span {
+  flex: 1;
+  min-width: 60px;
+  overflow-wrap: anywhere;
+}
+.controlField button:has(.component) {
+  flex: 1.35;
+  min-width: 0;
+}
+.controlField > button[role="switch"] {
+  min-width: 68px;
+}
+.controlField > select {
+  flex: 1.25;
+}
+.roboCard,
+.machineMetrics {
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  box-shadow: var(--recess);
+  background: #222121;
+  margin-top: 6px;
+}
+.roboCard > div,
+.machineMetrics > span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  background: #3b3938;
+  font-size: 13px;
+}
+.machineMetrics {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.machineMetrics b,
+.roboCard b {
+  font-variant-numeric: tabular-nums;
+  color: #ffe4aa;
+  overflow-wrap: anywhere;
+}
+.roboCard .orange {
+  color: #ffac4e;
+}
+#station .roboCard .green b,
+#station .roboCard .orange b {
+  color: inherit;
+}
+.sectionButtons {
+  margin: 8px 0;
+}
+.sectionButtons strong,
+.sectionButtons span {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.requestLine {
+  margin: 5px 0;
+}
+.requestLine [data-op="editRequest"] {
+  flex: 1;
+  background: #464544;
+  color: #ffeac9;
+  justify-content: space-between;
+  min-height: 48px;
+}
+.requestLine [data-op="clearRequest"] {
+  background: #6a4b40;
+  color: #ffe1ce;
+  font-size: 22px;
+}
+.requestLine b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#station:has(.amountBar) .pickGrid {
+  flex: 1;
+  min-height: 0;
+}
+#station .stationSearch {
+  flex-shrink: 0;
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .side #station:has(.amountBar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    column-gap: 6px;
+  }
+  .side #station:has(.amountBar) .stationSearch {
+    grid-area: 1/1/2/-1;
+    margin-bottom: 4px;
+  }
+  .side #station:has(.amountBar) .segment {
+    grid-area: 2/1/3/-1;
+    margin-bottom: 4px;
+  }
+  .side #station:has(.amountBar) .itemGroups {
+    grid-area: 3/1/4/-1;
+    padding-bottom: 4px;
+  }
+  .side #station:has(.amountBar) .pickGrid {
+    grid-area: 4/1/5/-1;
+  }
+  .side #station .amountBar {
+    grid-area: 5/1/6/-1;
+  }
+}
+@media (max-height: 365px) {
+  #station .amountBar {
+    display: flex;
+    align-items: center;
+  }
+  .amountBar .currentSelection {
+    max-width: 26%;
+    padding: 1px 3px;
+    min-width: 0;
+    flex: 1;
+  }
+  .amountBar .currentSelection small {
+    display: none;
+  }
+  .amountBar .amountRow {
+    flex: 3;
+    gap: 3px;
+  }
+  .amountBar .amountRow button {
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 370px) {
+  #station .amountBar button {
+    padding-inline: 6px;
+  }
+  .amountRow {
+    gap: 3px;
+  }
+  .segment button {
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+}
+#overview {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#overview .heading {
+  flex: none;
+}
+#overview .segment button {
+  padding-inline: 2px;
+  font-size: 13px;
+}
+#overview .refreshReport {
+  font-size: 23px;
+}
+.reportSearch,
+.reportSummary,
+.statRow,
+.techRow,
+.scienceCost,
+.detailTech,
+.statRow > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.reportSearch {
+  flex: none;
+  margin: 0 0 5px;
+}
+.reportSearch select {
+  border: 1px solid #161616;
+  background: #484645;
+  color: #fff2d6;
+  min-height: 44px;
+  font-size: 14px;
+}
+.reportSearch input {
+  flex: 1;
+  margin: 0;
+}
+.reportSummary,
+.statRow {
+  padding: 5px 7px;
+  font-size: 13px;
+}
+.reportSummary {
+  background: #1f1e1d;
+  box-shadow: var(--recess);
+  color: #ffdb9c;
+  flex: none;
+}
+.reportSummary span,
+.statRow > span,
+.techRow > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.statRow .partIcon,
+.scienceCost .partIcon,
+.detailTech .partIcon {
+  width: 27px;
+  height: 27px;
+}
+.reportSummary b,
+.statRow b {
+  flex: 0 0 23%;
+  text-align: right;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.statRow b {
+  padding-block: 4px;
+}
+.statRow b i {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.65;
+}
+.reportBody {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  background: #211f1f;
+  box-shadow: var(--recess);
+  scrollbar-width: thin;
+}
+.reportBody .statRow,
+.techRow,
+.detailTech {
+  background: #424140;
+  min-height: 47px;
+  margin-bottom: 2px;
+}
+.reportBody .gain,
+.reportSummary .gain,
+.techRow .ready {
+  color: #a0ef8a;
+}
+.reportBody .loss,
+.reportSummary .loss,
+.techRow .locked {
+  color: #ffae96;
+}
+.techRow {
+  width: 100%;
+  color: var(--fg);
+  padding: 7px 9px;
+  text-align: left;
+  font-size: 14px;
+}
+.techRow .queue {
+  color: var(--gold);
+}
+.techRow .done {
+  color: #a2c5e4;
+}
+.scienceCost {
+  gap: 1px;
+  flex-wrap: wrap;
+  color: #e0d5c3;
+  font-size: 13px;
+  font-weight: 400;
+}
+.reportBody p,
+.reportBody h3 {
+  margin: 8px 5px;
+}
+.reportBody .fine {
+  color: #e0d5c3;
+  font-size: 14px;
+}
+.detailTech {
+  padding: 5px 8px;
+}
+.reportBody .good {
+  background: var(--green);
+}
+#deck:not(.plain, .pulling, [data-level="2"]) #moreTools {
+  visibility: hidden;
+}
+#deck #extras {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-height: 490px) {
+  #overview .heading,
+  #overview .segment {
+    margin-bottom: 4px;
+  }
+  #overview .heading button,
+  #overview .segment button {
+    min-height: 38px;
+  }
+}
+@media (min-width: 800px) and (orientation: portrait) {
+  #deck #extras {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+#station .red {
+  color: #ff9386;
+}
+#station .green {
+  color: #a4eb8d;
+}
+.networkFlags {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 3px;
+}
+.networkFlags button {
+  background: #484746;
+  color: #fff4dd;
+  font-size: 13px;
+  justify-content: flex-start;
+  padding: 6px 9px;
+  text-align: left;
+}
+.networkFlags button::before {
+  content: "";
+  box-shadow: var(--recess);
+  height: 18px;
+  width: 18px;
+  flex: none;
+  line-height: 18px;
+  text-align: center;
+  background: #222;
+}
+.networkFlags button.enabled::before {
+  content: "✓";
+  color: #212618;
+  background: #92dc6f;
+}
+.connectionHead,
+.logisticStatus {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 2px;
+  padding: 0 8px 0 12px;
+}
+.connectionHead {
+  background: #242323;
+  border-bottom: 1px solid #161515;
+  box-shadow: 0 2px 3px #10101077;
+}
+.connectionHead b,
+.logisticStatus span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.logisticStatus {
+  color: #efd4ad;
+  background: #353434;
+  padding-left: 38px;
+}
+.logisticStatus button {
+  min-width: 42px;
+  padding: 0;
+}
+.conditionLabel {
+  padding: 10px 10px 3px;
+  font-weight: 600;
+}
+.connectionCheck {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  padding: 4px 10px;
+  box-shadow: none;
+  font-size: 14px;
+  background: none;
+  color: var(--fg);
+}
+.connectionCheck::before {
+  content: "";
+  display: grid;
+  place-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--gold);
+  background: #6a6969;
+  box-shadow:
+    var(--recess),
+    0 0 0 1px #201f1f;
+  font: bold 18px/1 system-ui;
+}
+.connectionCheck[aria-checked="true"]::before {
+  content: "✓";
+  background: #2b2824;
+}
+.connectionHead .connectionCheck {
+  width: auto;
+  min-width: 48px;
+  padding: 3px;
+  gap: 5px;
+}
+.connectionBox > .connectionCheck {
+  border-top: 1px solid #535252;
+  border-bottom: 1px solid #312f2f;
+}
+.connectionSub {
+  padding-left: 24px;
+}
+.connectionBox .controlField {
+  padding: 3px 9px 5px 29px;
+  gap: 8px;
+}
+.connectionBox .controlField span {
+  text-align: right;
+}
+.connectionBox .controlField:has(:disabled) > span {
+  opacity: 0.45;
+}
+.conditionRow {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) 57px minmax(54px, 1.25fr);
+  max-width: 305px;
+  padding: 5px 10px 9px;
+  gap: 7px;
+}
+.conditionRow .signalBtn,
+.connectionBox .controlField button {
+  background: #292828;
+  box-shadow: var(--recess);
+  color: var(--fg);
+  padding: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.conditionRow .partIcon,
+.connectionBox .partIcon {
+  width: 31px;
+  height: 31px;
+}
+.connectionBox .controlField button:has(.component),
+.connectionBox .controlField button {
+  flex: 0 0 44px;
+  min-width: 44px;
+  font-size: 11px;
+}
+.connectionBox .controlField button .component > span {
+  display: none;
+}
+.conditionRow .emptySignal {
+  font-size: 20px;
+  color: #aaa;
+}
+.conditionRow select {
+  padding: 4px;
+  background: var(--key);
+  color: #1d1914;
+  font-weight: 600;
+  box-shadow: var(--raised);
+  text-align: center;
+}
+.conditionRow select:disabled {
+  opacity: 0.38;
+}
+[data-do="video"] {
+  margin: 3px 0 13px;
+}
+@media (orientation: portrait) and (max-width: 619px) {
+  #catalog,
+  #station {
+    height: min(85dvh, 100%);
+    padding: 10px;
+  }
+  #items,
+  .pickGrid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  }
+}
+@media (max-height: 500px) {
+  #station {
+    width: min(100%, 725px);
+    padding: 7px 12px;
+  }
+  #station .heading h2 {
+    font-size: 15px;
+  }
+  #station .heading .partIcon {
+    width: 30px;
+    height: 30px;
+  }
+  #station .heading h2::after {
+    display: none;
+  }
+  .pickGrid {
+    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+  }
+  #net {
+    width: min(100%, 860px);
+    display: grid;
+    grid-template-columns: minmax(232px, 37%) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    column-gap: 10px;
+    padding: 8px 10px;
+  }
+  #net .heading,
+  .netLocation,
+  #net .segment,
+  .netSummary {
+    grid-column: 1;
+    margin-bottom: 5px;
+  }
+  .netSummary {
+    max-height: none;
+    min-height: 0;
+    align-content: start;
+    gap: 9px;
+  }
+  .netFilters {
+    grid-area: 1/2;
+    margin-bottom: 5px;
+  }
+  .netTable {
+    grid-area: 2/2/5/3;
+  }
+  .netLocation button,
+  .netFilters button {
+    padding: 4px 6px;
+  }
+  #toast {
+    bottom: 68px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  #context button,
+  #clipboard button {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 6px;
+  }
+}
+@media (min-width: 740px) {
+  #tools button {
+    flex-direction: row;
+    gap: 8px;
+    font-size: 14px;
+  }
+}
+
+/* A shared grip for the persistent bottom tools and all touch panels. */
+.grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 34px;
+  width: 100%;
+  height: 34px;
+  touch-action: none;
+  cursor: ns-resize;
+  background: var(--plate);
+  box-shadow: inset 0 1px #fff2;
+}
+.grip span,
+#shade.drawerView #machineDrawer .heading h2::after {
+  /* Hard edges leave a small untextured space around the raised handle. */
+  --bar: #c5c2b9;
+  --tip: radial-gradient(circle closest-side, var(--bar) 90%, transparent 100%);
+  --solid: linear-gradient(var(--bar) 0 0);
+  --gap: linear-gradient(var(--plate) 0 0);
+  background:
+    var(--tip) calc(50% - 17px) center / 6px 6px no-repeat,
+    var(--tip) calc(50% + 17px) center / 6px 6px no-repeat,
+    var(--solid) center / 34px 6px no-repeat,
+    var(--gap) center / 58px 100% no-repeat,
+    var(--handle);
+}
+.grip span {
+  width: calc(100% - 24px);
+  height: 18px;
+  box-shadow:
+    inset 0 1px #1e1d1d,
+    0 1px #393839;
+}
+.grip:active span,
+#shade.drawerView #machineDrawer.pulling .heading h2::after {
+  --bar: #f2f0e8;
+}
+.grip:focus-visible span,
+#shade.drawerView #machineDrawer:has(#machineGrip:focus-visible) .heading h2::after {
+  --bar: var(--gold);
+}
+#deck,
+#machineDrawer {
+  background: var(--plate);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--frame);
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+  touch-action: none;
+  height: var(--extent);
+  transition: height 0.18s ease-out;
+}
+#deck {
+  z-index: 2;
+  padding-bottom: max(27px, calc(env(safe-area-inset-bottom) + 9px));
+}
+#player.touch #deck:not(.plain) {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  transition: transform 0.17s ease-out;
+  will-change: transform;
+}
+#player.touch #deck:not(.plain, .side) {
+  width: 100%;
+}
+#player.touch #deck:not(.plain).dragging,
+#shade.drawerView #machineDrawer {
+  transition: none;
+}
+#shade.drawerView #machineDrawer {
+  will-change: transform;
+}
+#stage #lens:not(.left) {
+  right: calc(var(--safe-r) + var(--tool-x, 0px));
+}
+#deck #tools {
+  flex: none;
+  padding: 3px var(--safe-r) 4px var(--safe-l);
+  border-top: 0;
+  box-shadow: none;
+}
+#deck[data-level="0"]:not(.pulling, .plain) #tools {
+  visibility: hidden;
+}
+#deck.plain {
+  height: auto;
+  padding: 0;
+}
+#deck.plain #tools {
+  padding-block: 6px max(7px, env(safe-area-inset-bottom));
+}
+#deck.plain #deckGrip,
+#deck.plain #moreTools {
+  display: none;
+}
+#moreTools {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 0 var(--safe-r) 0 var(--safe-l);
+}
+#extras {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 3px;
+}
+#extras button {
+  padding: 3px 2px;
+  min-height: 46px;
+  font-size: 13px;
+  line-height: 1.1;
+  gap: 5px;
+}
+#extras button svg {
+  width: 18px;
+  height: 18px;
+}
+.quickHeading {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 7px 0 6px;
+}
+.quickHeading strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  color: #fbe3b5;
+  white-space: nowrap;
+}
+.quickHeading strong::after {
+  content: "";
+  height: 15px;
+  flex: 1;
+  background: var(--handle);
+}
+.quickHeading button {
+  min-width: 44px;
+  min-height: 42px;
+  padding: 0 8px;
+  font: 600 24px/1 system-ui;
+}
+#quickPage {
+  min-width: 53px;
+  text-align: center;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+#quickEdit {
+  font-size: 14px;
+  min-width: 54px;
+}
+#quickSlots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  background: #201f1f;
+  padding: 4px;
+  box-shadow: var(--recess);
+}
+.quickSlot {
+  position: relative;
+  padding: 4px 0;
+  height: 54px;
+  min-width: 0;
+  color: #e1dccf;
+  background: linear-gradient(#706f6e, #545352);
+  touch-action: none;
+  font-size: 21px;
+}
+.quickSlot:active {
+  background: var(--gold);
+}
+.quickSlot.holding {
+  outline: 3px solid #ffca5d;
+  outline-offset: -4px;
+  box-shadow: var(--recess);
+  background: #ab6e2d;
+}
+.quickSlot small,
+.quickSlot em {
+  position: absolute;
+  top: 1px;
+  left: 4px;
+  color: #f7f4ec;
+  font-size: 11px;
+  line-height: 1.25;
+  text-shadow:
+    1px 1px 1px #100e0a,
+    -1px -1px 1px #100e0a;
+}
+.quickSlot em {
+  top: auto;
+  bottom: 2px;
+  left: auto;
+  right: 3px;
+  color: #c8deff;
+}
+.quickSlot .linkedSlot {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  right: 2px;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #ffe7a7;
+  background: #151617de;
+  font: 600 11px/16px system-ui;
+}
+#quickHelp {
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  padding: 6px 2px;
+}
+#shade.drawerView {
+  padding: 0;
+  overflow: clip;
+  align-items: flex-end;
+  background: transparent;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+#shade.drawerView:not(.leaving) #machineDrawer {
+  pointer-events: auto;
+}
+#player:has(#shade.drawerView:not([hidden], .leaving)) :is(#deck, #context, #draftBar, #selection .knob) {
+  pointer-events: none;
+}
+#shade:not(.drawerView) #machineDrawer {
+  display: contents;
+  touch-action: auto;
+}
+#shade:not(.drawerView) #machineGrip {
+  display: none;
+}
+#machineDrawer {
+  position: absolute;
+  bottom: var(--keyboard, 0px);
+  left: 0;
+  right: 0;
+  border-radius: 4px 4px 0 0;
+  box-shadow:
+    var(--frame),
+    0 -5px 24px #0007;
+}
+#machineDrawer.side {
+  --rail: 54px;
+  left: auto;
+  right: var(--view-right, 0px);
+  top: 0;
+  bottom: 0;
+  flex-direction: row;
+  transition: width 0.18s ease-out;
+  width: var(--extent);
+  max-width: calc(100% - var(--toolbar-width, 0px) - var(--view-right, 0px));
+  height: calc(100% - var(--keyboard, 0px));
+  border-radius: 4px 0 0 4px;
+  box-shadow:
+    var(--frame),
+    -5px 0 24px #0007;
+}
+.side .grip {
+  width: 34px;
+  height: 100%;
+  cursor: ew-resize;
+  background: var(--plate);
+}
+.side .grip span,
+#shade.drawerView #machineDrawer.side .heading h2::after {
+  height: calc(100% - 24px);
+  width: 16px;
+  background:
+    var(--tip) center calc(50% - 17px) / 6px 6px no-repeat,
+    var(--tip) center calc(50% + 17px) / 6px 6px no-repeat,
+    var(--solid) center / 6px 34px no-repeat,
+    var(--gap) center / 100% 54px no-repeat,
+    repeating-linear-gradient(0deg, #272627 0 1px, #3b3a3a 1px 2px, #302f30 2px 3px);
+}
+/* The ribbed area beside the title doubles as the portrait handle.
+   Its keyboard target is behind the heading, clear of all action buttons. */
+#machineDrawer:not(.side) #machineGrip {
+  position: absolute;
+  top: 5px;
+  height: 42px;
+  pointer-events: none;
+  background: none;
+  box-shadow: none;
+}
+#machineDrawer:not(.side) #machineGrip span {
+  display: none;
+}
+#machineDrawer .heading {
+  cursor: ns-resize;
+}
+#machineDrawer.side .heading {
+  cursor: ew-resize;
+}
+#machineDrawer .heading h2::after {
+  display: block;
+  min-width: 14px;
+}
+#shade.drawerView #machineDrawer:not(.side) .heading h2::after {
+  min-width: 54px;
+}
+#shade.drawerView .sheet {
+  min-height: 0;
+  min-width: 0;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 5px var(--safe-r) max(11px, env(safe-area-inset-bottom)) var(--safe-l);
+  border: 0;
+  box-shadow: none;
+}
+#shade.drawerView .side .sheet {
+  padding-top: max(8px, env(safe-area-inset-top));
+  padding-left: 4px;
+}
+.machinePane {
+  display: contents;
+}
+/* Browsers decide who owns a gesture at the nearest scroll container.
+   Set this on every list handled by Sheet, including nested columns. */
+#shade.drawerView .sheet,
+#shade.drawerView
+  .sheet
+  :is(
+    .deviceBody,
+    .machinePane,
+    .pickGrid,
+    .itemGroups,
+    #items,
+    .netTable,
+    .netSummary,
+    .reportBody,
+    .worldRows,
+    #breakdown,
+    #planList
+  ),
+#player.touch #deck:not(.plain) #moreTools {
+  touch-action: none;
+}
+#machineDrawer .deviceBody,
+#machineDrawer .pickGrid {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  scrollbar-width: thin;
+}
+#machineDrawer.side .deviceBody {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+}
+.side .machinePane {
+  display: block;
+  flex: 0 0 clamp(218px, 81%, 352px);
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  padding: 0 6px 6px 0;
+  border-right: 1px solid #121111;
+}
+.side .machinePane:only-child {
+  flex-basis: 100%;
+  border: 0;
+}
+.side .machinePane:last-child {
+  border: 0;
+}
+#machineDrawer.side :is(.pickGrid, #items) {
+  grid-auto-flow: column;
+  grid-template-columns: none;
+  grid-template-rows: repeat(auto-fill, minmax(82px, 1fr));
+  grid-auto-columns: 94px;
+}
+#machineDrawer.side :is(.pickGrid, #items) p {
+  grid-column: auto;
+}
+#machineDrawer.side #catalog {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+#machineDrawer.side #catalog > * {
+  grid-area: auto;
+  min-width: 0;
+}
+#machineDrawer .heading h2 {
+  min-width: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+#machineDrawer #settings .heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--plate);
+  padding-bottom: 5px;
+}
+#machineDrawer .search input {
+  min-width: 0;
+}
+#machineDrawer.side #numberPad {
+  grid-template-columns: minmax(120px, 1fr) minmax(144px, 1.2fr);
+  column-gap: 6px;
+}
+#machineDrawer.side #numberPad button {
+  padding-inline: 6px;
+}
+#machineDrawer.side #net {
+  grid-template-columns: minmax(176px, 41%) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  column-gap: 6px;
+}
+#machineDrawer.side .netTable {
+  grid-area: 2/2/4/3;
+}
+#machineDrawer.side #net :is(.netLocation, .netFilters, .segment) button {
+  padding-inline: 4px;
+  font-size: 12px;
+}
+#machineDrawer.side #net .stationSearch {
+  min-width: 0;
+  width: 0;
+}
+#machineDrawer.side #net .coords {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#machineDrawer.side #net .netFilters:has([data-net="red"]) {
+  flex-wrap: wrap;
+}
+#machineDrawer.side #net .netFilters:has([data-net="red"]) input {
+  flex-basis: 100%;
+}
+#machineDrawer.side #net .netFilters:has([data-net="red"]) button {
+  flex: 1;
+}
+@media (max-height: 499px) {
+  #machineDrawer.side #catalog #groups {
+    padding-block: 5px;
+  }
+  #machineDrawer.side .pickGrid button,
+  #machineDrawer.side #items button {
+    min-height: 68px;
+  }
+  #machineDrawer.side :is(.pickGrid, #items) {
+    grid-template-rows: repeat(auto-fill, minmax(72px, 1fr));
+  }
+}
+/* Landscape reuses the actual heading and buttons as a single side rail.
+   Reserving its width keeps it fixed as the sheet contents scroll. */
+#machineDrawer.side #machineGrip {
+  flex: 0 0 var(--rail);
+  width: var(--rail);
+  background: none;
+  box-shadow: none;
+}
+#machineDrawer.side #machineGrip span {
+  display: none;
+}
+#shade.drawerView #machineDrawer.side .sheet > .heading {
+  position: absolute;
+  grid-area: auto;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  margin: 0;
+  width: var(--rail);
+  height: 100%;
+  padding: max(6px, env(safe-area-inset-top)) 4px max(8px, env(safe-area-inset-bottom));
+  background: var(--plate);
+  border-right: 1px solid #1c1b1b;
+  box-shadow: 1px 0 #ffffff14;
+  touch-action: none;
+}
+#shade.drawerView #machineDrawer.side .heading > button {
+  flex: none;
+  width: 44px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 2px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#shade.drawerView #machineDrawer.side .heading > button:last-child {
+  order: -1;
+}
+#shade.drawerView #machineDrawer.side .heading h2 {
+  flex: 1;
+  margin: 0;
+  min-height: 0;
+  width: 100%;
+  gap: 8px;
+  font-size: 16px;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  overflow: hidden;
+}
+#shade.drawerView #machineDrawer.side .heading h2::after {
+  display: block;
+  height: auto;
+  min-height: 48px;
+}
+.stationTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  min-height: 0;
+}
+.side .stationTitle {
+  flex: 0 1 auto;
+  letter-spacing: 0.1em;
+}
+.side .stationTitle:lang(zh) {
+  text-orientation: upright;
+}
+#machineDrawer.dragging,
+#deck.dragging {
+  transition: none;
+}
+@media (orientation: landscape) {
+  #player.touch {
+    --toolbar-width: calc(50px + var(--safe-l));
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #player.touch header {
+    flex-direction: column;
+    align-items: center;
+    width: var(--toolbar-width);
+    gap: 4px;
+    padding: max(5px, env(safe-area-inset-top)) 4px max(7px, env(safe-area-inset-bottom)) var(--safe-l);
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  #player.touch header .identity span,
+  #player.touch #performance,
+  #player.touch header button span {
+    display: none;
+  }
+  #player.touch header #tool {
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    width: 100%;
+    min-height: 16px;
+    max-height: 4em;
+    margin: 0 0 auto;
+    text-align: center;
+  }
+  #player.touch header button {
+    flex: none;
+    width: 42px;
+    min-height: 42px;
+  }
+  #player.touch #dot {
+    margin: 4px 0;
+  }
+  #player.touch #deck {
+    flex-direction: row;
+    height: 100%;
+    width: var(--extent);
+    padding: 0 max(22px, calc(env(safe-area-inset-right) + 8px)) 0 0;
+    box-shadow:
+      var(--frame),
+      -3px 0 12px #0005;
+  }
+  #player.touch #deck.plain {
+    padding-right: var(--safe-r);
+  }
+  #deck.side:not(.dragging) {
+    transition: width 0.18s ease-out;
+  }
+  #deck.side #deckGrip {
+    flex: 0 0 32px;
+    height: 100%;
+  }
+  #player.touch #deck #tools {
+    width: 65px;
+    display: grid;
+    padding: max(6px, env(safe-area-inset-top)) 4px max(6px, env(safe-area-inset-bottom));
+    gap: 4px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(5, minmax(42px, 1fr));
+    align-content: center;
+    max-height: 485px;
+    align-self: center;
+    height: 100%;
+  }
+  #player.touch #deck #tools button {
+    flex-direction: column;
+    gap: 3px;
+    min-height: 42px;
+    font-size: 12px;
+    padding: 2px;
+    overflow-wrap: anywhere;
+  }
+  #deck.side #moreTools {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(63px, 1fr) 62px minmax(120px, 2fr);
+    grid-template-rows: minmax(275px, 1fr);
+    gap: 5px;
+    padding: max(5px, env(safe-area-inset-top)) 3px max(6px, env(safe-area-inset-bottom));
+    align-self: center;
+    height: min(100%, 485px);
+  }
+  #deck.side #extras {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(7, minmax(38px, 1fr));
+    margin: 0;
+    gap: 3px;
+  }
+  #deck.side #extras button {
+    flex-direction: column;
+    gap: 2px;
+    min-height: 38px;
+    padding: 1px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+  #deck.side .quickHeading {
+    flex-direction: column;
+    padding: 0;
+    gap: 4px;
+  }
+  #deck.side .quickHeading strong {
+    flex-direction: column;
+    justify-content: center;
+    font-size: 13px;
+    gap: 5px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  #deck.side .quickHeading strong::after {
+    width: 16px;
+    height: auto;
+    background: repeating-linear-gradient(0deg, #222 0 1px, #424141 1px 2px, #302f30 2px 3px);
+  }
+  #deck.side .quickHeading button {
+    width: 100%;
+    padding: 1px;
+  }
+  #deck.side #quickHelp {
+    display: none;
+  }
+  #deck.side #quickSlots {
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-template-rows: repeat(5, minmax(42px, 1fr));
+    grid-auto-columns: minmax(45px, 1fr);
+    align-content: center;
+  }
+  #deck.side .quickSlot {
+    height: 100%;
+    min-height: 42px;
+  }
+  #player.touch #panelTools {
+    grid-template-columns: repeat(2, minmax(48px, 60px));
+    padding: 4px var(--safe-r) 4px 4px;
+  }
+  #player.touch #watchTools {
+    flex-direction: column;
+    padding: 6px var(--safe-r) 6px 3px;
+  }
+  #player.touch #watchTools button {
+    max-width: 70px;
+    padding-inline: 4px;
+  }
+}
+@media (orientation: landscape) and (max-height: 365px) {
+  #player.touch header .identity {
+    display: none;
+  }
+  #player.touch header {
+    gap: 2px;
+  }
+}
+@media (min-width: 590px) {
+  #quickSlots {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+@media (max-height: 450px) {
+  .grip {
+    flex-basis: 30px;
+    height: 30px;
+  }
+  #deck #tools button,
+  #extras button {
+    min-height: 44px;
+  }
+  .quickHeading {
+    padding: 4px 0;
+  }
+  .quickSlot {
+    height: 48px;
+  }
+  #quickHelp {
+    padding: 4px 0;
+  }
+}
+@media (max-width: 520px) {
+  #player.pocket #performance {
+    display: none;
+  }
+  #player.pocket #tool {
+    margin-right: auto;
+  }
+}
+@media (max-width: 380px) {
+  #player.pocket .identity,
+  #player.pocket #performance {
+    display: none;
+  }
+  #player.pocket #tool {
+    margin-right: auto;
+  }
+  #draftBar button,
+  .netLocation button,
+  .netFilters button {
+    font-size: 13px;
+    padding-inline: 7px;
+  }
+  #extras button {
+    font-size: 12px;
+    gap: 2px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #machineDrawer,
+  #machineDrawer.side,
+  #deck {
+    transition: none;
+  }
+}
+
+/* Mouse users scroll one continuous document, even in a side drawer. */
+.withMouse #machineDrawer.side #station .deviceBody {
+  display: block;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 3px;
+  scrollbar-gutter: stable;
+}
+.withMouse #machineDrawer.side #station .machinePane {
+  display: block;
+  height: auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  border: 0;
+  padding: 0 0 6px;
+}
+.copperLink {
+  color: #351c0d;
+  background: #e6a667;
+}
+#extras .selected {
+  outline: 2px solid var(--gold);
+  outline-offset: -3px;
+}
+#alerts {
+  position: relative;
+}
+#alerts.alarming {
+  color: #ffcc5b;
+}
+#alertCount {
+  position: absolute;
+  right: 0;
+  top: 0;
+  border-radius: 3px;
+  line-height: 15px;
+  min-width: 15px;
+  padding: 0 2px;
+  color: white;
+  background: #b3422b;
+  font:
+    bold 11px/15px ui-monospace,
+    monospace;
+}
+#altMode {
+  font-size: 13px;
+  font-weight: 900;
+}
+.mapOptions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+.mapOptions button {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  font-size: 14px;
+}
+.mapOptions button.on {
+  color: #251b0f;
+  background: var(--gold);
+  box-shadow: var(--recess);
+}
+#world {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: min(100%, 548px);
+  height: min(100%, 760px);
+  overflow: hidden;
+}
+#world .heading {
+  flex: none;
+}
+.worldControls {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.worldControls:empty {
+  display: none;
+}
+.worldControls select {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  background: #252424;
+  color: #fff1d0;
+  border: 0;
+  box-shadow: var(--recess);
+  padding: 0 8px;
+  font-size: 14px;
+}
+.worldControls button {
+  padding: 5px 13px;
+  font-size: 20px;
+}
+.worldControls b {
+  font-size: 14px;
+}
+.worldRows {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: none;
+  padding: 4px 2px 10px;
+}
+.worldRows h3 {
+  margin: 7px 0 7px;
+  font-size: 15px;
+  color: #ffd595;
+}
+.worldNote {
+  margin: 20px 0;
+  text-align: center;
+  color: #e2ddd4;
+}
+.worldItem {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  width: 100%;
+  padding: 9px 10px;
+  min-height: 62px;
+  background: #393938;
+  color: #fff9ed;
+  box-shadow: var(--frame);
+  margin: 0 0 4px;
+}
+.worldItem.current {
+  box-shadow:
+    inset 3px 0 var(--gold),
+    var(--frame);
+}
+.worldItem > div {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.worldItem span,
+.worldItem small {
+  font-size: 12px;
+  color: #dac9ab;
+}
+.worldItem span {
+  display: block;
+  margin-top: 3px;
+}
+.worldItem strong {
+  font-size: 15px;
+}
+.worldItem small {
+  flex: none;
+  max-width: 36%;
+  overflow-wrap: anywhere;
+}
+.worldItem .partIcon,
+.worldSymbol {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+.worldSymbol {
+  display: grid;
+  place-items: center;
+  font-size: 23px;
+  color: #ffb452;
+  background: #302e2a;
+  box-shadow: var(--recess);
+}
+.worldSymbol.planet {
+  border-radius: 50%;
+  background: radial-gradient(circle at 29% 19%, #bac889, #5f9182 39%, #37616a 58%, #182831);
+  box-shadow: 0 0 0 2px #171818;
+}
+@media (orientation: portrait) and (max-width: 570px) {
+  #player.pocket header {
+    gap: 3px;
+    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  }
+  #player.pocket header .identity,
+  #player.pocket header #dot {
+    display: none;
+  }
+  #player.pocket header button {
+    min-width: clamp(35px, 10.2vw, 42px);
+    width: clamp(35px, 10.2vw, 42px);
+    flex: none;
+  }
+  #player.pocket header #tool {
+    min-width: 0;
+    margin-left: 3px;
+  }
+}
+@media (orientation: landscape) and (max-height: 385px) {
+  #player.pocket.touch header {
+    gap: 2px;
+    padding-block: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-bottom));
+  }
+  #player.pocket.touch header .identity,
+  #player.pocket.touch #dot {
+    display: none;
+  }
+  #player.pocket.touch header button {
+    min-height: clamp(34px, 11.5dvh, 42px);
+  }
+}
+
+#station .connectionHead {
+  padding: 2px 4px 2px 8px;
+  gap: 0;
+  flex-wrap: wrap;
+}
+#station .connectionHead .connectionCheck {
+  padding: 3px 1px 3px 4px;
+  gap: 3px;
+  min-width: 0;
+  min-height: 36px;
+}
+#station .connectionHead .wireInfo {
+  box-shadow: none;
+  background: transparent;
+  min-width: 34px;
+  width: 34px;
+  min-height: 38px;
+  padding: 0;
+  font:
+    bold 16px/1 Georgia,
+    serif;
+  position: relative;
+}
+.wireInfo::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.6px solid currentColor;
+  transform: translate(-50%, -50%);
+}
+#station .wireInfo[aria-expanded="true"] {
+  background: #55524e;
+}
+.channelRows,
+.machineContents,
+.armPanel {
+  background: #272626;
+  box-shadow: var(--recess);
+  padding: 6px;
+  margin: 4px 0 8px;
+}
+.channelRows {
+  margin: 2px 5px 8px;
+}
+.channelHead,
+.channelSignal,
+.collectRow {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.channelHead b {
+  flex: 1;
+  font-size: 13px;
+}
+.channelHead button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  font-size: 20px;
+}
+.channelSignal {
+  border-bottom: 1px solid #444;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.channelSignal .partIcon {
+  width: 26px;
+  height: 26px;
+}
+.channelSignal span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.channelSignal b {
+  color: #ffdc95;
+  font-family: ui-monospace, monospace;
+}
+.collectRow {
+  flex-wrap: wrap;
+  padding: 3px 0;
+}
+.collectRow .recipeParts {
+  padding: 0;
+  flex: 1;
+  min-width: 104px;
+  margin: 0;
+}
+.collectRow .component {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.collectRow button {
+  padding: 4px 8px;
+  font-size: 13px;
+  min-height: 38px;
+}
+.collectChoice {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.collectChoice small {
+  flex-basis: 100%;
+  color: #f4ce92;
+  line-height: 1.5;
+}
+.armPanel .fine {
+  margin: 4px 3px;
+  font-size: 12px;
+}
+.armGrid {
+  margin: 8px auto;
+  display: grid;
+  grid-template-columns: repeat(var(--cells), minmax(0, 1fr));
+  gap: 3px;
+  width: min(100%, calc(46px * var(--cells)));
+}
+#station .armCell {
+  aspect-ratio: 1;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  color: #fff;
+  line-height: 1;
+  font-size: 14px;
+  font-weight: 700;
+  background: #595854;
+  box-shadow: var(--frame);
+}
+#station .armCell:disabled {
+  background: #30302f;
+  box-shadow: var(--recess);
+  opacity: 0.65;
+}
+#station .armCell.origin {
+  opacity: 1;
+  position: relative;
+}
+.armCell .partIcon {
+  position: absolute;
+  width: 96%;
+  height: 96%;
+  inset: 2%;
+}
+#station .armCell.from {
+  background: #438081;
+}
+#station .armCell.to {
+  background: #bb7931;
+}
+#station .armCell[aria-pressed="true"] {
+  outline: 2px solid #ffcf78;
+  outline-offset: -2px;
+}
+#station .armGrid[data-mode="offset"] .armCell[aria-pressed="true"] {
+  color: #191613;
+  background: var(--gold);
+}
+@media (hover: hover) {
+  #station .armCell:not(:disabled):hover {
+    background: #bf914f;
+  }
+}
+/* An entity panel is a whole game window, independent of its inner rows. */
+#station .deviceBody {
+  scroll-padding: 3px;
+  font-size: 14px;
+}
+#station .machinePane {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  container: entity-panel / inline-size;
+}
+#station .machinePane:not(:last-child) {
+  margin-bottom: 9px;
+}
+#station .machinePane > :first-child {
+  margin-top: 0;
+}
+#station .machinePane:not(:empty) {
+  background: #403f40;
+  box-shadow: var(--frame);
+  padding: 8px;
+}
+#machineDrawer.side #station .machinePane {
+  margin-bottom: 0;
+  overflow-x: hidden;
+}
+#machineDrawer.side #station .machinePane:not(:only-child) {
+  flex-basis: clamp(218px, 78%, 350px);
+}
+#machineDrawer.side #station .armPanel:not(:only-child) {
+  flex-basis: clamp(246px, 92%, 576px);
+}
+.withMouse #machineDrawer.side #station .machinePane:not(:empty) {
+  margin: 0 0 9px;
+  padding: 10px;
+  overflow: visible;
+}
+#station .machineStatus {
+  padding: 1px 2px 8px;
+  color: #f0efee;
+  gap: 4px;
+}
+#station .machineStatus > span::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: #ace336;
+  box-shadow:
+    0 0 4px #a4e42b,
+    inset -1px -2px 3px #466719;
+}
+#station .machineStatus:is([data-status^="no_"], [data-status^="disabled"]) > span::before {
+  background: #ef613d;
+  box-shadow:
+    0 0 4px #e92511,
+    inset 0 -2px 2px #731a0c;
+}
+#station .machineStatus[data-status="ghost"] > span::before {
+  background: #8cdbfe;
+  box-shadow: 0 0 4px #8cdbfa;
+}
+#station .panelTitle {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 16px;
+  color: #ffebc7;
+  gap: 9px;
+  margin: 5px 0 7px;
+  line-height: 1.26;
+}
+#station .panelTitle:first-child {
+  margin-top: 1px;
+}
+.ribs {
+  display: block;
+  flex: 1;
+  min-width: 4px;
+  height: 20px;
+  background: var(--handle);
+  box-shadow: var(--recess);
+  opacity: 0.85;
+}
+.detailsRow {
+  font-size: 13px;
+  color: #cfc9bd;
+  min-height: 27px;
+  margin: 6px 0 0;
+}
+.detailsRow summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+#station .connectionBox {
+  border: 1px solid #171616;
+  background: #414040;
+  box-shadow: var(--recess);
+  font-size: 14px;
+  margin-bottom: 7px;
+  padding-bottom: 4px;
+}
+#station .connectionBox:last-child {
+  margin-bottom: 0;
+}
+#station .connectionHead {
+  min-height: 39px;
+}
+#station .connectionHead b {
+  font-size: 14px;
+}
+#station .connectionBox .connectionCheck {
+  min-height: 36px;
+}
+#station .nativeOptions,
+.armLine,
+.armHand,
+.filterSlots,
+.filterChoice,
+.groupHead,
+.groupEdit,
+.groupPages,
+.meterHeading,
+.powerTools,
+.powerEntry,
+.resultMode,
+#station .nativeRadio,
+#station .filterRocker,
+.logicStrip,
+.logicOperand,
+.logicChoice,
+.logicNumber {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#station .nativeOptions {
+  padding: 0 6px;
+  gap: 7px;
+}
+#station .nativeRadio,
+#station .filterRocker {
+  border: 0;
+  box-shadow: none;
+  color: #fbf6ee;
+  background: none;
+  min-height: 34px;
+  padding: 2px 3px;
+  font: inherit;
+  justify-content: flex-start;
+}
+#station .nativeRadio::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  margin-right: 1px;
+  background: #302e2d;
+  box-shadow:
+    0 1px 1px #8a8a88,
+    inset 1px 2px 3px #000b;
+}
+#station .nativeRadio[aria-checked="true"]::before {
+  background: radial-gradient(circle, #ffc340 8%, #ca8014 43%, #452f19 59%, #131110 68%);
+}
+#station .insetSlot,
+#station .slotGrid .slot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid #161414;
+  border-radius: 1px;
+  background: linear-gradient(#2a292a, #3b393a);
+  box-shadow:
+    inset 0 2px 4px #0009,
+    0 1px #7776;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  color: #fff;
+}
+#station .slotGrid .slot.locked {
+  background: #623331;
+}
+#station .slotGrid .slot.chosen {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+  background: #875e28;
+}
+#station .insetSlot .partIcon,
+#station .slotGrid .slot .partIcon {
+  position: absolute;
+  left: 5%;
+  top: 5%;
+  width: 90%;
+  height: 90%;
+  pointer-events: none;
+}
+#station .nativeCells {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  align-content: start;
+  gap: 1px;
+  max-width: 526px;
+  background: #1c1b1c;
+  padding: 3px;
+  box-shadow: var(--recess);
+}
+#station .slotGrid.nativeCells .slot b,
+#station .insetSlot b {
+  position: absolute;
+  font-size: clamp(10px, 3.6cqi, 15px);
+  bottom: 0;
+  right: 1px;
+  line-height: 1.05;
+  color: white;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    1px 1px 1px #000,
+    -1px -1px 1px #000,
+    1px -1px #000,
+    -1px 1px #000;
+}
+#station .nativeCells .slot.barButton {
+  background: #682420;
+  font-size: clamp(18px, 7cqi, 32px);
+  color: #f7eae3;
+  box-shadow: var(--raised);
+  line-height: 1;
+}
+#station .capacityEdit {
+  font-size: 13px;
+  padding: 8px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#station .capacityEdit button {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 2px 8px;
+}
+#station .capacityEdit input[type="number"] {
+  width: 62px;
+  text-align: center;
+}
+#station input[type="range"] {
+  accent-color: var(--gold);
+  min-width: 55px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  flex: 1;
+}
+#station .capacityEdit input[type="range"] {
+  min-width: 100px;
+}
+#station .requestControls > .connectionCheck {
+  padding: 2px;
+  min-height: 33px;
+  font-size: 14px;
+}
+#station .requestSection {
+  padding: 4px;
+  background: #1f1e1e;
+  box-shadow: var(--recess);
+  margin-top: 5px;
+}
+#station .groupHead {
+  background: #393737;
+  flex-wrap: nowrap;
+  gap: 3px;
+  padding: 2px 3px 3px;
+}
+#station .groupHead .connectionCheck {
+  color: #fae7c5;
+  font-weight: 650;
+  padding: 0 4px;
+  min-height: 32px;
+  font-size: 14px;
+}
+#station .binButton,
+#station .pencil {
+  min-height: 30px;
+  width: 32px;
+  padding: 1px 2px;
+  flex-shrink: 0;
+}
+#station .pencil {
+  font-size: 20px;
+  line-height: 1;
+}
+#station .binButton {
+  background: #fd5755;
+}
+.binShape {
+  color: #181717;
+  display: block;
+  width: 13px;
+  height: 13px;
+  position: relative;
+  margin-top: 2px;
+  border: 2px solid currentColor;
+  border-top: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 2px, currentColor 2px 3px, transparent 3px 4px);
+}
+.binShape::before,
+.binShape::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 17px;
+  height: 2px;
+  background: currentColor;
+}
+.binShape::after {
+  left: 2px;
+  top: -5px;
+  width: 5px;
+}
+.trashSlots .binShape {
+  color: #625e5e;
+  opacity: 0.8;
+}
+#station .groupPages {
+  justify-content: center;
+}
+#station .groupPages button {
+  min-height: 30px;
+}
+#station .groupEdit {
+  padding: 7px;
+  background: #333;
+  gap: 4px;
+}
+#station .groupEdit input {
+  flex: 1;
+  min-width: 80px;
+  width: 60%;
+}
+#station .groupEdit .fine {
+  flex-basis: 100%;
+  margin: 3px 0;
+  font-size: 12px;
+}
+#station .requestGrid {
+  padding: 2px 0 5px;
+  gap: 2px;
+  box-shadow: none;
+}
+#station .requestGrid .requestLine,
+#station .requestGrid .emptyRequest {
+  margin: 0;
+  min-width: 0;
+  line-height: 1;
+  border-radius: 3px;
+}
+#station .requestGrid .emptyRequest {
+  font-size: 18px;
+  color: #ddd;
+}
+#station .slotGrid.nativeCells .slot b.rangeCount {
+  font-size: clamp(9px, 2.6cqi, 12px);
+  max-width: 100%;
+  overflow-wrap: normal;
+  letter-spacing: -0.4px;
+}
+#station .slotGrid.nativeCells .slot small.qualityMark {
+  position: absolute;
+  color: var(--gold);
+  left: 1px;
+  top: 0;
+  text-shadow: 0 1px #000;
+  font-size: 10px;
+}
+#station .clearAmount {
+  min-height: 32px;
+  padding: 1px 7px;
+  margin-left: auto;
+  font-size: 13px;
+}
+#station .requestSection > .wide,
+#station .addLogic {
+  width: 100%;
+  margin: 0;
+  min-height: 36px;
+  font-size: 14px;
+}
+#station .statusLamp {
+  height: 30px;
+  width: 30px;
+  min-height: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+}
+.statusLamp::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #4f4a48;
+  box-shadow: var(--recess);
+}
+.statusLamp[aria-checked="true"]::before {
+  background: radial-gradient(#e3ff89, #9fee16 49%, #447706 73%);
+  box-shadow: 0 0 7px #9adf2d;
+}
+#station .armHand {
+  border-bottom: 1px solid #1a1918;
+  box-shadow: 0 1px #5c5a59;
+  padding: 0 0 7px;
+  color: #c1beba;
+}
+#station .armHand h3 {
+  display: none;
+}
+#station .armHand .machineContents {
+  flex: 1;
+  margin: 0;
+}
+#station .armHand .collectRow {
+  margin: 0;
+}
+#station .emptyHand {
+  width: 42px;
+  height: 42px;
+  box-shadow: var(--recess);
+  background: #302f2e;
+  display: grid;
+  place-items: center;
+}
+.emptyHand .partIcon {
+  width: 30px;
+  height: 30px;
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+#station .armLine {
+  padding: 6px 1px;
+  border-bottom: 1px solid #191816;
+  box-shadow: 0 1px #5d5b5a;
+  justify-content: space-between;
+  gap: 3px 7px;
+}
+#station .armLine .nativeOptions {
+  padding: 0;
+}
+#station .armLine .connectionCheck {
+  min-height: 34px;
+  padding: 2px 3px;
+  font-size: 14px;
+  width: auto;
+}
+#station .logicWires .connectionCheck,
+#station .groupHead .connectionCheck {
+  width: auto;
+}
+#station .laneChecks {
+  justify-content: flex-start;
+}
+#station .laneChecks .fine {
+  text-align: start;
+}
+#station .armControls .stackControl input[type="range"] {
+  flex: 1 1 50px;
+  min-width: 46px;
+}
+#station .armControls .stackControl input[type="number"] {
+  appearance: textfield;
+}
+#station .armControls .stackControl input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+#station .armLine .fine {
+  flex-basis: 100%;
+  font-size: 12px;
+  margin: 2px 4px;
+}
+#station .filterSlots {
+  gap: 1px;
+  flex: 1 1 168px;
+  justify-content: flex-start;
+}
+#station .filterSlots button {
+  flex: 1 0 30px;
+  max-width: 44px;
+}
+#station .filterChoice {
+  flex-basis: 100%;
+  padding: 4px;
+  background: #282726;
+}
+#station .filterChoice button {
+  min-height: 35px;
+  padding: 0 9px;
+}
+#station .filterMode .connectionCheck {
+  display: flex;
+}
+.rocker {
+  display: block;
+  position: relative;
+  width: 37px;
+  height: 17px;
+  border-radius: 12px;
+  background: #272625;
+  box-shadow: var(--recess);
+}
+.rocker::before {
+  content: "";
+  display: block;
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  background: #999895;
+  box-shadow: var(--raised);
+}
+.filterRocker[aria-checked="true"] .rocker::before {
+  left: auto;
+  right: 1px;
+}
+.filterRocker span.on {
+  color: #ffc876;
+  font-weight: 700;
+}
+#station .stackControl input[type="number"] {
+  min-height: 32px;
+  width: 57px;
+  padding: 3px 4px;
+  text-align: center;
+}
+#station .armLayout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+}
+.armPart {
+  flex: 1 0 min(calc(31px * var(--reach)), 100%);
+  max-width: 100%;
+  min-width: 0;
+}
+.armPart > b {
+  font-size: 14px;
+  color: #ffebc7;
+  display: block;
+  text-align: center;
+  white-space: normal;
+}
+.armPart.offsetPart {
+  max-width: 120px;
+  flex: 1 1 92px;
+  align-self: center;
+}
+.armLayout .armGrid {
+  padding: 4px;
+  gap: 2px;
+  background: #262424;
+  box-shadow: var(--recess);
+}
+#station .armGrid .armCell {
+  background: #979694;
+  box-shadow: var(--raised);
+  position: relative;
+}
+#station .armGrid .armCell:disabled {
+  background: #515050;
+  box-shadow: var(--recess);
+  opacity: 1;
+}
+#station .armGrid .armCell.origin {
+  background: #292727;
+}
+#station .armGrid .armCell[aria-pressed="true"] {
+  background: var(--gold);
+  outline-color: #fbc05c;
+}
+.armDirection {
+  display: block;
+  width: 0;
+  height: 0;
+  border-block: 7px solid transparent;
+  border-left: 13px solid #4ccde0;
+  filter: drop-shadow(0 1px 1px #212020);
+}
+
+#station .powerTools,
+.meterHeading {
+  justify-content: space-between;
+  color: #ffe5bd;
+}
+#station .powerTools {
+  margin-bottom: 9px;
+}
+#station .powerTools select,
+#station .logicChoice select {
+  min-height: 34px;
+  font: inherit;
+  padding: 3px 6px;
+  max-width: 100%;
+  color: #211e19;
+  background: #a8a6a4;
+  box-shadow: var(--raised);
+  border: 1px solid #171614;
+}
+.electricMeter {
+  background: #262524;
+  box-shadow: var(--recess);
+  padding: 8px;
+}
+.meterHeading {
+  font-size: 16px;
+}
+.meterRail {
+  height: 18px;
+  margin: 6px 0;
+  background: #393737;
+  box-shadow: var(--recess);
+  padding: 2px;
+}
+.meterRail i {
+  display: block;
+  height: 100%;
+  background: #76be37;
+  box-shadow: var(--raised);
+}
+.meterRail i.low {
+  background: #dca631;
+}
+.meterRail i.bad {
+  background: #de453b;
+}
+.meterUnits,
+.powerPeak {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 13px;
+}
+.powerTrend {
+  display: block;
+  width: 100%;
+  max-height: 162px;
+  margin-top: 6px;
+}
+.powerPeak {
+  color: #ccc9c1;
+  margin-bottom: 6px;
+}
+#station .powerEntry {
+  margin-top: 2px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  line-height: 1.3;
+}
+#station .powerEntry .partIcon {
+  width: 31px;
+  height: 31px;
+}
+#station .powerEntry span {
+  padding: 5px 6px;
+  flex: 1;
+  background: linear-gradient(to right, #485c3b var(--usage), #302f2f var(--usage));
+  box-shadow: var(--recess);
+}
+#station .powerEntry b {
+  font-size: 13px;
+  min-width: 60px;
+  text-align: right;
+}
+.storageInfo {
+  padding: 5px 0;
+  color: #ddd;
+}
+.logicFrame {
+  box-shadow: var(--recess);
+  background: #262424;
+  padding: 5px;
+  display: grid;
+  gap: 4px;
+}
+#station .logicStrip {
+  padding: 4px;
+  gap: 4px;
+  background: #424040;
+  box-shadow: var(--frame);
+}
+#station .logicStrip .logicWires {
+  display: grid;
+  align-content: center;
+}
+#station .logicStrip .logicWires .connectionCheck {
+  min-height: 29px;
+  gap: 3px;
+  padding: 1px 2px;
+  font-size: 13px;
+}
+#station .logicStrip .logicWires .connectionCheck::before {
+  width: 16px;
+  height: 16px;
+  line-height: 15px;
+}
+#station .logicOperand {
+  gap: 2px;
+  min-width: 0;
+}
+#station .logicChoice select {
+  min-width: 40px;
+  min-height: 40px;
+  max-width: 76px;
+  font-size: 15px;
+  padding-inline: 4px;
+}
+#station .logicIcon {
+  position: relative;
+  align-self: center;
+}
+#station .logicIcon .insetSlot {
+  width: clamp(36px, 12cqi, 48px);
+  height: auto;
+  box-shadow: var(--frame);
+}
+#station .logicUnset {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-height: 21px;
+  min-width: 21px;
+  padding: 1px;
+  border-radius: 50%;
+  background: #6f6961;
+  color: #fff;
+  line-height: 1;
+  font-size: 14px;
+  box-shadow: var(--raised);
+}
+#station .logicNumber {
+  flex-wrap: nowrap;
+  gap: 2px;
+}
+#station .logicNumber input {
+  width: clamp(44px, 16cqi, 80px);
+  min-height: 36px;
+  padding: 3px 2px;
+  text-align: center;
+  font-size: 14px;
+}
+#station :is(.logicNumber, .capacityEdit, .groupEdit, .stackControl) input:not([type="range"]) {
+  background: #252424;
+  box-shadow: var(--recess);
+  color: #faf5e8;
+  border: 1px solid #1e1c1b;
+  padding: 5px;
+  min-height: 34px;
+}
+#station .stackControl input[type="range"] {
+  flex: 1 1 80px;
+  width: 80px;
+}
+#station
+  .machineStatus:is(
+    [data-status="out_of_logistic_network"],
+    [data-status="low_power"],
+    [data-status^="waiting_"]
+  )
+  > span::before {
+  background: #f6be4d;
+  box-shadow:
+    0 0 4px #c99c28,
+    inset 1px -2px #855b1a;
+}
+#station .logicNumber button {
+  min-width: 28px;
+  min-height: 36px;
+  padding: 0 4px;
+}
+#station .logicStrip .lineRemove {
+  margin-left: auto;
+  align-self: stretch;
+  min-height: 34px;
+  width: 28px;
+  padding: 1px 4px;
+  color: #eee;
+  background: #53514f;
+}
+#station .logicStrip .lineRemove[data-confirm] {
+  background: var(--red);
+}
+#station .addLogic {
+  justify-content: start;
+}
+#station .resultOptions {
+  flex: 1;
+  min-width: 124px;
+}
+#station .resultMode {
+  flex-wrap: wrap;
+  gap: 2px;
+}
+#station .resultMode .logicWires {
+  display: flex;
+  align-items: center;
+}
+#station .logicSignals {
+  margin-top: 9px;
+  padding-inline: 7px;
+  background: #252424;
+}
+#station .wireId {
+  font-size: 13px;
+  font-weight: 600;
+}
+#station .wireId.red {
+  color: #ef9387;
+}
+#station .wireId.green {
+  color: #b3db84;
+}
+#station .signalGrid .red {
+  background: #69332e;
+}
+#station .signalGrid .green {
+  background: #285f31;
+}
+#station .signalGrid .dim {
+  opacity: 0.5;
+}
+@container entity-panel (max-width:312px) {
+  #station .nativeCells {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  #station .slotGrid.nativeCells .slot b,
+  #station .insetSlot b {
+    font-size: 12px;
+  }
+  #station .armLine .connectionCheck,
+  #station .requestControls > .connectionCheck {
+    font-size: 13px;
+  }
+  #station .armLine.filterControls {
+    justify-content: flex-start;
+  }
+  #station .filterMode {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 4px;
+  }
+  #station .logicChoice select {
+    min-width: 35px;
+    max-width: 67px;
+    font-size: 14px;
+  }
+}
+@container entity-panel (min-width:490px) {
+  #station .armLine .connectionCheck {
+    font-size: 15px;
+  }
+  #station .logicStrip {
+    gap: 8px;
+  }
+  #station .logicStrip .logicWires .connectionCheck {
+    padding: 1px 5px;
+  }
+}
+@media (hover: hover) {
+  #station .insetSlot:not(:disabled):hover,
+  #station .slotGrid .slot:not(:disabled):hover,
+  #station .armGrid .armCell:not(:disabled):hover {
+    background-color: var(--gold);
+    background-image: none;
+  }
+  #station .nativeRadio:not(:disabled):hover,
+  #station .connectionCheck:not(:disabled):hover {
+    color: #ffc970;
   }
 }

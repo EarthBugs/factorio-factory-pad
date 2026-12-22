@@ -10,6 +10,7 @@ internal sealed class Bridge : IGameWindow
     private readonly ConcurrentQueue<object> events = new();
     private volatile bool active = true;
     public bool Active => active;
+    public bool CanStream => Active;
     public Size Size => new(1920, 1080);
 
     public bool Capture(nint hdc)

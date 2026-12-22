@@ -3,161 +3,17 @@ namespace FactoryPad;
 internal sealed record Input(
     string? Type, string? Action, string? Code, string? Id, string? Mode, string? Secret,
     double? X, double? Y, double? Ax, double? Ay, double? Scale, int? Gesture, int? Page,
-    int? Button, int? Steps, bool Down, int? Frame, int? Gui, bool Ctrl, bool Shift)
+    int? Button, int? Steps, bool Down, int? Frame, int? Gui, bool Ctrl, bool Shift, string? Surface = null,
+    string[]? Ids = null)
 {
+    public bool WorldPoint => X is >= -999999 and <= 999999 && Y is >= -999999 and <= 999999;
     public bool Point => X is >= 0 and <= 1 && Y is >= 0 and <= 1;
     public bool View => Point && Ax is >= 0 and <= 1 && Ay is >= 0 and <= 1 &&
                         Scale is >= .05 and <= 20 && Gesture >= 0;
 }
 
-// Only posts input to the verified SDL client window. No SendInput, global
-// keyboard hook or arbitrary window/message parameters are exposed.
-internal sealed class NativeInput
+internal sealed partial class NativeInput
 {
-    private readonly HashSet<int> keys = [];
-    private readonly object gate = new();
-    private IGameWindow? target;
-    private int buttons;
-    private Point last;
-    private static readonly int[] Flags = [1, 16, 2, 32, 64];
-    private static readonly uint[] DownMessages = [0x201, 0x207, 0x204, 0x20b, 0x20b];
-
-    private static readonly Dictionary<string, int> Names = new()
-    {
-        ["Escape"] = 27,
-        ["Enter"] = 13,
-        ["NumpadEnter"] = 13 | 256,
-        ["Tab"] = 9,
-        ["Space"] = 32,
-        ["ArrowLeft"] = 37 | 256,
-        ["ArrowUp"] = 38 | 256,
-        ["ArrowRight"] = 39 | 256,
-        ["ArrowDown"] = 40 | 256,
-        ["Backspace"] = 8,
-        ["Delete"] = 46 | 256,
-        ["Insert"] = 45 | 256,
-        ["Home"] = 36 | 256,
-        ["End"] = 35 | 256,
-        ["PageUp"] = 33 | 256,
-        ["PageDown"] = 34 | 256,
-        ["Pause"] = 19,
-        ["CapsLock"] = 20,
-        ["ShiftLeft"] = 16,
-        ["ShiftRight"] = 161,
-        ["ControlLeft"] = 17,
-        ["ControlRight"] = 17 | 256,
-        ["AltLeft"] = 18,
-        ["AltRight"] = 18 | 256,
-        ["Minus"] = 189,
-        ["Equal"] = 187,
-        ["Backquote"] = 192,
-        ["BracketLeft"] = 219,
-        ["BracketRight"] = 221,
-        ["Semicolon"] = 186,
-        ["Quote"] = 222,
-        ["Comma"] = 188,
-        ["Period"] = 190,
-        ["Slash"] = 191,
-        ["Backslash"] = 220,
-        ["IntlBackslash"] = 226,
-        ["NumpadAdd"] = 107,
-        ["NumpadSubtract"] = 109,
-        ["NumpadMultiply"] = 106,
-        ["NumpadDivide"] = 111 | 256,
-        ["NumpadDecimal"] = 110
-    };
-
-    internal static int VirtualKey(string? name)
-    {
-        if (name is null) return 0;
-        if (name.Length == 4 && name.StartsWith("Key") && name[3] is >= 'A' and <= 'Z') return name[3];
-        if (name.Length == 6 && name.StartsWith("Digit") && char.IsAsciiDigit(name[5])) return name[5];
-        if (name.Length == 7 && name.StartsWith("Numpad") && char.IsAsciiDigit(name[6])) return 96 + name[6] - '0';
-        if (name.Length is 2 or 3 && name[0] == 'F' && int.TryParse(name[1..], out int f) && f is >= 1 and <= 12) return 111 + f;
-        return Names.GetValueOrDefault(name);
-    }
-
-    private static nint Pack(int x, int y) => (nint)((x & 0xffff) | (y << 16));
-    private bool Attach(IGameWindow game)
-    {
-        if (target != game) { Release(); target = game; }
-        return game.Active;
-    }
-
-    private void Key(int key, bool down)
-    {
-        if (key == 0 || target is null || (down ? keys.Contains(key) : !keys.Contains(key))) return;
-        uint vk = (uint)(key & 255);
-        uint scan = GameWindow.MapVirtualKeyW(vk, 0);
-        uint bits = 1 | (scan << 16) | (uint)((key & 256) << 16) | (down ? 0u : 0xc0000000u);
-        if (vk == 161) vk = 16;
-        if (target.Post(down ? 0x100u : 0x101u, vk, (nint)bits, !down) && down) keys.Add(key);
-        if (!down) keys.Remove(key);
-    }
-
-    public void Keyboard(IGameWindow game, string? name, bool down)
-    {
-        lock (gate)
-        {
-            if (!Attach(game)) return;
-            int key = VirtualKey(name);
-            if (down && ((key == 115 || key == 9) && (keys.Contains(18) || keys.Contains(274)))) return;
-            Key(key, down);
-        }
-    }
-
-    public void Tap(IGameWindow game, int key, int modifier = 0)
-    {
-        lock (gate)
-        {
-            if (!Attach(game)) return;
-            bool modHeld = keys.Contains(modifier);
-            if (modifier != 0 && !modHeld) Key(modifier, true);
-            Key(key, true);
-            Key(key, false);
-            if (!modHeld) Key(modifier, false);
-        }
-    }
-
-    private int Modifiers => (keys.Contains(17) || keys.Contains(273) ? 8 : 0) |
-                             (keys.Contains(16) || keys.Contains(161) ? 4 : 0);
-    private void Button(int b, bool down)
-    {
-        if (target is null || b is < 0 or > 4 || ((buttons & Flags[b]) != 0) == down) return;
-        int mask = down ? buttons | Flags[b] : buttons & ~Flags[b];
-        int extra = b > 2 ? (b - 2) << 16 : 0;
-        if (target.Post(DownMessages[b] + (down ? 0u : 1u), (nuint)(mask | Modifiers | extra), Pack(last.X, last.Y), !down) || !down)
-            buttons = mask;
-    }
-
     public void Pointer(IGameWindow game, Input m, string type, int b = 0)
-    {
-        lock (gate)
-        {
-            if (!Attach(game) || !m.Point || !game.ToClient(m.X!.Value, m.Y!.Value, out var p, out var screen))
-            {
-                if (type == "up") Button(b, false);
-                return;
-            }
-            last = p;
-            game.Post(0x200, (nuint)(buttons | Modifiers), Pack(p.X, p.Y));
-            if (type is "down" or "tap") Button(b, true);
-            if (type is "up" or "tap") Button(b, false);
-            if (type == "wheel" && m.Steps is int n && n is >= -6 and <= 6)
-                for (int i = 0; i < Math.Abs(n); i++)
-                    game.Post(0x20a, (nuint)(uint)((Math.Sign(n) * 120 << 16) | buttons | Modifiers), Pack(screen.X, screen.Y));
-        }
-    }
-
-    public void Release()
-    {
-        lock (gate)
-        {
-            for (int i = 0; i < Flags.Length; i++) Button(i, false);
-            foreach (int k in keys.ToArray()) Key(k, false);
-            target = null;
-            buttons = 0;
-            keys.Clear();
-        }
-    }
+        => Pointer(game, m.X ?? -1, m.Y ?? -1, m.Steps ?? 0, type, b);
 }

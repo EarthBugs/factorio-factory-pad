@@ -109,6 +109,28 @@ try {
   await page.reload();
   await page.waitForFunction(() => document.querySelector("#cover").hidden);
   assert(!page.url().includes("#"));
+  const entries = () => events.filter((m) => m.type === "action" && m.action === "enterMap");
+  assert.equal(entries().length, 0, "connecting while on the map must not toggle it");
+  assert.equal(await page.locator('#enterMap,[data-do="map"]').count(), 0);
+  game.remote = false;
+  game.gui = 3;
+  status();
+  await page.waitForSelector("#cover");
+  assert((await page.locator("#hint").textContent()).includes("自动打开地图"));
+  assert.equal(entries().length, 0, "do not close a PC panel to enter the map");
+  game.gui = 0;
+  for (let i = 0; i < 5; i++) status();
+  await delay(180);
+  assert.equal(entries().length, 1, "auto-enter once on a burst of character states");
+  assert.equal(await page.locator("#tool").textContent(), "正在打开地图");
+  await delay(950);
+  status();
+  await delay(120);
+  assert.equal(entries().length, 2, "retry a dropped request");
+  game.remote = true;
+  status();
+  await page.waitForSelector("#cover", { state: "hidden" });
+  console.log("PASS touch auto-entry, blocked inventory, bounded retry and no character toggle");
   for (const [width, height] of [
     [390, 844],
     [360, 640],
@@ -124,7 +146,13 @@ try {
     const bounds = await page.evaluate(() =>
       [...document.querySelectorAll("#tools button")].map((el) => el.getBoundingClientRect().toJSON())
     );
-    assert.equal(bounds.length, 10);
+    assert.equal(bounds.length, 5);
+    await page.tap('[data-do="clipboard"]');
+    await delay(225);
+    const tray = await page.locator("#clipboard").boundingBox();
+    assert(tray.x >= 0 && tray.y >= 0 && tray.x + tray.width <= width + 0.5);
+    assert.equal(await page.locator("#clipboard button:visible").count(), 3);
+    await page.tap('#blueprints [data-do="close"]');
     assert(
       bounds.every(
         (b) =>
@@ -146,6 +174,7 @@ try {
     await shot(page, "grid-" + width);
     await page.tap('[data-do="build"]');
     await page.waitForSelector('[data-item="steel-chest"]');
+    await delay(220);
     await shot(page, "catalog-" + width);
     await page.fill("#search", "钢箱");
     assert.equal(await page.locator("#items button").count(), 1);
@@ -273,6 +302,7 @@ try {
   console.log("PASS panel pan, modifier, right-click, wheel, number and map transition");
 
   await page.setViewportSize({ width: 1300, height: 820 });
+  await page.mouse.move(130, 160);
   await page.tap('[data-do="menu"]');
   await page.tap("#switch");
   await page.waitForFunction(
@@ -282,6 +312,11 @@ try {
   );
   assert.equal(events.findLast((m) => m.type === "hello")?.mode, "desktop");
   assert(await page.locator("#tools").isHidden());
+  events.length = 0;
+  game.remote = false;
+  status();
+  await page.waitForFunction(() => document.querySelector("#tool").textContent === "Character");
+  assert.equal(entries().length, 0, "desktop character mode stays under keyboard control");
   const screen = await page.locator("#screen").boundingBox();
   const x = screen.x + screen.width * 0.3,
     y = screen.y + screen.height * 0.45;

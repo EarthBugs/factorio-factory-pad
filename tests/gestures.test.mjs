@@ -92,7 +92,7 @@ test("release with a large displacement handles a coalesced move", () => {
     ["view"]
   );
 });
-test("hold before moving uses left down, motion, up", () => {
+test("hold before moving uses right down, motion, up", () => {
   const { g, sent, press, delay } = start();
   g.begin(1, p(100, 150), false);
   assert.equal(delay(), 350);
@@ -103,7 +103,7 @@ test("hold before moving uses left down, motion, up", () => {
     sent.map((x) => x.type),
     ["down", "move", "up"]
   );
-  assert(sent.every((m) => m.action === "left"));
+  assert(sent.every((m) => m.action === "right"));
 });
 test("removal must be explicitly provided by the toolbar at the start of a gesture", () => {
   const { g, sent, press } = start();

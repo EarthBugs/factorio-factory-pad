@@ -1,13 +1,52 @@
+import { Requests, Review } from "./review.js";
+import { Plans } from "./plans.js";
+import { Networks } from "./networks.js";
+import { Overview } from "./overview.js";
+import { World } from "./world.js";
+import { connectIcons, receiveIcons, barrelColors, paceIcons } from "./game-icons.js";
+import { Deck, PanelDrawer } from "./drawers.js";
 import { MapGestures } from "./gestures.js";
 import { PanelView } from "./panel.js";
 import { localize, t } from "./locale.js";
+import { art, MapView, unpackJSON } from "./atlas.js";
+import { Inspector, problem, itemGroups, updateItemGrid } from "./station.js";
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
+// Short taps and keyboard clicks spring back without delaying their action.
+const taps = new WeakMap();
+document.addEventListener(
+  "click",
+  (event) => {
+    const b = event.target.closest?.("button");
+    if (
+      !b ||
+      b.disabled ||
+      b.closest(".pulling") ||
+      !b.animate ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    taps.get(b)?.cancel();
+    taps.set(
+      b,
+      b.animate(
+        [
+          { scale: ".94", filter: "brightness(1.26)" },
+          { scale: "1.025", offset: 0.6 },
+          { scale: "1", filter: "brightness(1)" },
+        ],
+        { duration: 155, easing: "ease-out" }
+      )
+    );
+  },
+  true
+);
+
 // Chromium can deliver a complete touch after a pan without synthesizing
 // the following click. Commit a stationary button tap at touchend and suppress
-// only that touch's compatibility click. Scrolling the item list stays native.
+// only that touch's compatibility click. A drag never selects an item.
 let buttonTap = null;
 document.addEventListener(
   "touchstart",
@@ -54,8 +93,14 @@ document.addEventListener(
 const screen = $("#screen"),
   stage = $("#stage"),
   player = $("#player");
-const draw = screen.getContext("2d", { alpha: false, desynchronized: true });
+const draw = screen.getContext("2d", { alpha: false });
 const icons = {
+  planet: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM4 12c-7 7-1 9 10 3C24 9 25 3 18 6",
+  alert: "M12 3 1.8 21h20.4L12 3ZM12 9v5m0 3v.1",
+  stats: "M3 3v18h18M7 17v-6m5 6V5m5 12V8",
+  science: "M8 3h8m-6 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8",
+  network: "M9 3h6v5H9zM2 16h6v5H2zM16 16h6v5h-6zM12 8v4M5 16v-4h14v4",
+  locate: "M12 2v4m0 12v4M2 12h4m12 0h4M12 5a7 7 0 1 0 .01 0M12 10a2 2 0 1 0 .01 0",
   wire: "M7 8a5 5 0 1 1 2 7l-4 4H2l5-6a5 5 0 0 1 0-5ZM15 13h5l2 5h-4l-1-2h-6 M9 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   back: "M10 5l-7 7 7 7M3 12h13q5 0 5-5",
   up: "M5 13l7-7 7 7M5 19l7-7 7 7",
@@ -73,11 +118,12 @@ const icons = {
   minus: "M4 12h16",
   x: "M5 5l14 14M5 19 19 5",
   search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
-  map: "M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3ZM9 3v15m6-12v15",
   grid: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   build: "M3 7l9-5 9 5-9 5Z M3 7v10l9 5 3-2M12 12v10M21 7v4m-5 5h6m-3-3v6",
   rotate: "M3 9a9 9 0 1 1 1 9M3 3v6h6",
   copy: "M8 8h12v13H8z M5 16H3V3h12v2",
+  upgrade: "M4 12l8-8 8 8M4 20l8-8 8 8",
+  plans: "M5 3h15v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v18M11 8h6M11 12h4",
   cut: "M9 6a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm0 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM8 8l13 12M8 16 21 4",
   paste: "M8 5H4v16h16V5h-4M8 3h8v4H8zM8 12h8M8 16h6",
   remove: "M4 6h16M9 3h6m3 3-1 15H7L6 6m4 4v7m4-7v7",
@@ -100,13 +146,16 @@ function icon(name) {
   return el;
 }
 $$("[data-icon]").forEach((el) => el.replaceWith(icon(el.dataset.icon)));
+const scriptOnly = document.documentElement.hasAttribute("data-script");
 const toolbar = [
-  ["map", "地图"],
   ["build", "建造"],
+  ["clipboard", "蓝图"],
   ["rotate", "旋转"],
   ["copy", "复制"],
   ["cut", "剪切"],
   ["paste", "粘贴"],
+  ["upgrade", "升级工具"],
+  ["plans", "背包蓝图"],
   ["remove", "拆除"],
   ["undo", "撤销"],
   ["redo", "重做"],
@@ -117,16 +166,70 @@ for (const [id, name] of toolbar) {
   b.dataset.do = id;
   const caption = document.createElement("span");
   caption.textContent = t(name);
-  b.append(icon(id === "clear" ? "x" : id), caption);
-  $("#tools").append(b);
+  b.append(icon(id === "clear" ? "x" : id === "clipboard" ? "grid" : id), caption);
+  const slot = ["rotate", "clear"].includes(id)
+    ? "#context"
+    : ["copy", "cut", "paste", "upgrade", "plans"].includes(id)
+      ? "#clipboard"
+      : "#tools";
+  $(slot).append(b);
 }
 
-let mode =
-  matchMedia("(pointer:coarse)").matches ||
-  (navigator.maxTouchPoints > 0 && !matchMedia("(hover:hover)").matches)
-    ? "touch"
-    : "desktop";
+// The wire names stay compatible with older hosts. Streaming always needs
+// an explicit choice, including on a hybrid laptop with a touch screen.
+let mode = "touch";
+const fine = matchMedia("(any-pointer: fine)");
+const hover = matchMedia("(any-hover: hover)");
+const mobileUA =
+  navigator.userAgentData?.mobile ||
+  /Android|iPhone|iPad|iPod|Mobile|IEMobile/i.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let keyboardOrMouse = false;
+const touchOnly = () =>
+  !keyboardOrMouse &&
+  !fine.matches &&
+  !hover.matches &&
+  (mobileUA || navigator.maxTouchPoints > 0 || matchMedia("(pointer: coarse)").matches);
+function deviceOptions() {
+  const phone = touchOnly();
+  document.documentElement.classList.toggle("withMouse", !phone);
+  $("#login .choice").hidden = phone;
+  $("#switch").hidden = phone && modeTouch();
+  $("#keyHelp").hidden = phone;
+  if (phone && !paired && !connecting && !modeTouch()) selectMode("touch");
+}
+function revealDesktop() {
+  if (keyboardOrMouse) return;
+  keyboardOrMouse = true;
+  deviceOptions();
+}
+for (const media of [fine, hover]) media.addEventListener?.("change", deviceOptions);
+for (const name of ["pointermove", "pointerdown"])
+  window.addEventListener(
+    name,
+    (e) => {
+      if (e.isTrusted && e.pointerType === "mouse") revealDesktop();
+    },
+    { capture: true, passive: true }
+  );
+window.addEventListener(
+  "keydown",
+  (e) => {
+    if (
+      e.isTrusted &&
+      !e.isComposing &&
+      !e.target.matches?.("input,textarea,select") &&
+      (e.code === "Escape" || e.code === "Tab" || /^Key[A-Z]$/.test(e.code))
+    )
+      revealDesktop();
+  },
+  true
+);
 let userFit = false;
+let video = false,
+  supportsVideo = !scriptOnly,
+  pendingNative = null;
+const dataView = () => mode === "touch" && !video && !!game?.pocket;
 let socket,
   secret = "",
   game = null,
@@ -154,7 +257,12 @@ let items = [],
   recent = [],
   catalogPage = -1,
   askTimer,
+  compactCatalog = typeof DecompressionStream === "function",
   catalogDone = false;
+let avcPlayer = null,
+  avcModule = null,
+  avcReceiving = false,
+  videoLabel = "JPEG";
 let pendingFrame = null,
   decoding = false,
   feedbackTimer;
@@ -163,19 +271,65 @@ let lensPoint = null,
 const lens = $("#lens"),
   detail = lens.getContext("2d", { alpha: false });
 let reconnectEnabled = false;
+let codeRequired = true;
+let readingPairing = false;
+async function refreshPairing() {
+  if (paired || connecting || readingPairing || document.hidden) return;
+  readingPairing = true;
+  try {
+    const res = await fetch("/pairing", { cache: "no-store" });
+    if (!res.ok) return;
+    const { required } = await res.json();
+    if (typeof required !== "boolean" || required === codeRequired || paired || connecting) return;
+    // A revoked client must not reconnect automatically under a new policy.
+    if (reconnectEnabled) disconnect("配对设置已更改，请重新连接。");
+    codeRequired = required;
+    secret = "";
+    const field = $("#code");
+    field.value = "";
+    field.hidden = field.disabled = !required;
+    field.required = required;
+    $("#codePrompt").hidden = !required;
+    $("#noCodePrompt").hidden = required;
+    if ($("#message").textContent) $("#message").textContent = t("配对设置已更改，请重新连接。");
+  } catch {
+    // An unavailable host cannot authorise a connection. Retry on return.
+  } finally {
+    readingPairing = false;
+  }
+}
 const downKeys = new Set(),
   pointerButtons = new Set();
 const modeTouch = () => mode === "touch";
+let nextMapEntry = 0;
+function ensureTouchMap() {
+  if (!paired || !modeTouch() || document.hidden || condition !== "ready" || !game) return;
+  if (game.remote || game.gui) {
+    nextMapEntry = 0;
+    return;
+  }
+  // A lost game packet can be retried. This action only enters remote view.
+  const now = performance.now();
+  if (now < nextMapEntry) return;
+  nextMapEntry = now + 1000;
+  send({ type: "action", action: "enterMap" });
+}
 const canPlay = () =>
   paired &&
   condition === "ready" &&
-  !modal &&
+  (!modal || (drawer.enabled && dataView())) &&
   rendered > 0 &&
   !document.hidden &&
   performance.now() - lastFrame < 1700;
 const send = (o) => {
   if (socket?.readyState !== WebSocket.OPEN) return;
   if (socket.bufferedAmount > 65536 && ["move", "view"].includes(o.type)) return;
+  if (o.type === "world" || (o.type === "station" && o.action !== "read")) map.belts.defer();
+  if (o.type === "world" && o.action === "inspect") {
+    paceIcons();
+    map.inspectionUntil = performance.now() + 420;
+  }
+  if (["atlas", "pocket", "world"].includes(o.type)) o = { ...o, surface: game?.surface };
   socket.send(JSON.stringify(o));
 };
 function notice(text, duration = 2100) {
@@ -187,21 +341,30 @@ function notice(text, duration = 2100) {
 }
 function drawLens() {
   if (!lensPoint || lens.hidden) return;
-  const { x, y } = lensPoint;
-  const side = (screen.width * 48) / screen.getBoundingClientRect().width;
+  const { cx, cy } = lensPoint;
+  const plan = dataView() && review.mode === "blueprint" && !review.ink.hidden;
+  // The map and the preview are independent canvases. Sample the same CSS
+  // rectangle on both, including when device pixel ratio or orientation changes.
+  const span = plan ? Math.max(48, Math.min(88, (map.camera?.px || 0) * 1.6)) : 48;
   detail.fillStyle = "#10171d";
   detail.fillRect(0, 0, 224, 224);
-  detail.drawImage(
-    screen,
-    screen.width * x - side / 2,
-    screen.height * y - side / 2,
-    side,
-    side,
-    0,
-    0,
-    224,
-    224
-  );
+  for (const layer of plan ? [screen, review.ink] : [screen]) {
+    const rect = layer.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const sx = layer.width / rect.width,
+      sy = layer.height / rect.height;
+    detail.drawImage(
+      layer,
+      (cx - rect.left - span / 2) * sx,
+      (cy - rect.top - span / 2) * sy,
+      span * sx,
+      span * sy,
+      0,
+      0,
+      224,
+      224
+    );
+  }
   detail.beginPath();
   for (const [dx, dy] of [
     [1, 0],
@@ -218,6 +381,20 @@ function drawLens() {
   detail.strokeStyle = armed ? "#ff8e81" : "#ffd274";
   detail.lineWidth = 4;
   detail.stroke();
+}
+let feedbackBox;
+function positionFeedback() {
+  const el = $("#feedback");
+  if (!feedbackBox || el.hidden || !map.camera) return;
+  const { x, y, w, h } = feedbackBox;
+  const at = map.pixel(x + w / 2, y + h / 2);
+  const px = map.camera.px;
+  el.style.left = at.x + "px";
+  el.style.top = at.y + "px";
+  el.style.width = w * px + "px";
+  el.style.height = h * px + "px";
+  el.style.setProperty("--edge", Math.min(4, Math.max(1, px * 0.12)) + "px");
+  el.dataset.bounds = [x, y, w, h].join(",");
 }
 function feel(state, p, delay) {
   const el = $("#feedback");
@@ -241,15 +418,128 @@ function feel(state, p, delay) {
   }
   el.hidden = state === "off";
   if (el.hidden) return;
-  const rect = stage.getBoundingClientRect();
-  el.style.left = p.cx - rect.left + "px";
-  el.style.top = p.cy - rect.top + "px";
+  feedbackBox = dataView() && map.camera ? map.selection(p.x, p.y) : null;
+  if (feedbackBox) positionFeedback();
+  else {
+    const rect = stage.getBoundingClientRect();
+    el.style.width = el.style.height = "40px";
+    el.style.left = p.cx - rect.left + "px";
+    el.style.top = p.cy - rect.top + "px";
+  }
   el.style.setProperty("--delay", (delay || 0) + "ms");
   el.className = state;
   if (state === "tap") feedbackTimer = setTimeout(() => (el.hidden = true), 320);
 }
+const map = new MapView(
+  screen,
+  send,
+  () => {
+    review.paint();
+    positionFeedback();
+    if (review.mode !== "blueprint") drawLens();
+    if (screen.dataset.map !== "ready") screen.dataset.map = "ready";
+  },
+  (code) => notice(problem(code))
+);
+const rpc = new Requests(send);
+const review = new Review(map, rpc, modalOpen, notice, action);
+review.onPreview = drawLens;
+const plans = new Plans(rpc, modalOpen, notice, review);
+review.onSave = (token, source) => plans.open(token, source);
+stage.addEventListener("toolsize", () => {
+  map.coverX = Number(stage.dataset.coverX || 0);
+  map.coverY = Number(stage.dataset.coverY || 0);
+  if (review.mode) review.paint();
+});
+const networks = new Networks($("#net"), rpc, modalOpen, action);
+const overview = new Overview($("#overview"), rpc, modalOpen, notice);
+const world = new World(
+  $("#world"),
+  rpc,
+  modalOpen,
+  notice,
+  map,
+  () => !!review.mode || game?.item !== "empty"
+);
+function setLayer(key, value, remember = false) {
+  map[key] = !!value;
+  for (const b of $$('[data-do="' + key + '"]')) {
+    b.classList.toggle("on", map[key]);
+    b.setAttribute("aria-pressed", String(map[key]));
+  }
+  if (remember) {
+    try {
+      localStorage.setItem("factorypad-" + key, value ? "on" : "off");
+    } catch {}
+    map.invalidate();
+    if (map.active) map.refresh(true, 5);
+  }
+}
+for (const key of ["alt", "robots"]) {
+  let enabled = false;
+  try {
+    enabled = localStorage.getItem("factorypad-" + key) === "on";
+  } catch {}
+  setLayer(key, enabled);
+}
+const drawer = new PanelDrawer(() => modalOpen(""));
+const deck = new Deck(rpc, showQuickPicker, notice, () => {
+  review.reset();
+  review.item = null;
+  networks.cancel();
+});
+let drawerClose,
+  quickItems = [],
+  quickRun = 0,
+  quickDone = false;
+const inspector = new Inspector($("#station"), send, modalOpen, notice, {
+  available: () => supportsVideo,
+  network: (pos, tab) => networks.open(pos, tab),
+  stock: (fields) => rpc.ask("network", { mode: "slot", ...fields }),
+  channel: (fields) => rpc.ask("network", { mode: "attached", ...fields }),
+  open: (token) => {
+    pendingNative = token;
+    toggleVideo(true);
+  },
+});
+function toggleVideo(value) {
+  if (!supportsVideo || !modeTouch()) return;
+  if (!value && inPanel()) panelCommand("back");
+  modalOpen("");
+  release();
+  send({ type: "video", down: value });
+}
+function mapCommand(m) {
+  if (m.type === "release") {
+    review.abort();
+    send(m);
+    return;
+  }
+  if (m.type === "view") {
+    map.view(m);
+    return;
+  }
+  if (!map.active || !map.ready || game.gui) return;
+  const p = map.world(m.x, m.y);
+  if (modal) {
+    if (modal === "station" && m.type === "tap" && game.item === "empty") {
+      inspector.inspect({ type: "world", id: "empty", mode: "left", action: "inspect", ...p });
+    }
+    return;
+  }
+  if (networks.target) {
+    if (m.type === "tap") networks.tap(p);
+    return;
+  }
+  if (review.gesture(m)) return;
+  if (m.type !== "tap") return;
+  const id = game.item,
+    req = { type: "world", id, mode: "left", ...p };
+  if (id === "empty") inspector.inspect({ ...req, action: "inspect" });
+  else send({ ...req, action: ["red-wire", "green-wire", "copper-wire"].includes(id) ? "wire" : "build" });
+}
 const panel = new PanelView();
-const inPanel = () => Boolean(modeTouch() && game?.remote && game.gui > 0);
+const inPanel = () => Boolean(modeTouch() && !dataView() && game?.remote && game.gui > 0);
 const options = new Set();
 function reflectOptions() {
   for (const b of $$("#panelTools [data-panel]")) {
@@ -267,6 +557,13 @@ function panelCommand(action, extra = {}) {
   if (inPanel()) send({ type: "panel", gui: game.gui, action, ...extra });
 }
 function gestureMessage(m) {
+  if (dataView()) {
+    mapCommand(m);
+    return;
+  }
+  if (modeTouch() && video && game?.pocket && !inPanel() && m.type !== "view" && m.type !== "release") {
+    if (game.item !== "empty" || m.type !== "tap") return;
+  }
   if (!inPanel() || m.type === "release") {
     send(m);
     return;
@@ -284,7 +581,7 @@ function gestureMessage(m) {
         ...m,
         action: "panel",
         gui: game.gui,
-        button: options.has("right") ? 2 : options.has("middle") ? 1 : 0,
+        button: options.has("right") || m.action === "right" ? 2 : options.has("middle") ? 1 : 0,
         shift: options.has("shift"),
         ctrl: options.has("ctrl"),
       });
@@ -294,7 +591,11 @@ function gestureMessage(m) {
 }
 const gestures = new MapGestures(gestureMessage, feel);
 function release() {
+  altKey = null;
+  stopMapKeys();
+  rightPointer = null;
   gestures.abort();
+  review.abort();
   resetOptions();
   downKeys.clear();
   pointerButtons.clear();
@@ -303,17 +604,25 @@ function release() {
   player.classList.remove("removing");
 }
 function selectMode(value) {
-  mode = value;
-  $$("[data-mode]").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+  mode = value === "desktop" ? "desktop" : "touch";
+  deviceOptions();
+  $$("#login [data-mode]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.mode === mode);
+    b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  });
   player.classList.toggle("touch", modeTouch());
   $("#touchHelp").hidden = !modeTouch();
   $("#desktopHelp").hidden = modeTouch();
-  $("#switch").textContent = t(modeTouch() ? "切到键鼠" : "切到触屏");
+  $("#switch").textContent = t(modeTouch() ? "切到串流模式" : "切到简洁模式");
   userFit = false;
   crop = false;
 }
 function layout() {
   if (!screen.width || !stage.clientWidth) return;
+  if (dataView()) {
+    map.resize();
+    return;
+  }
   if (!userFit) crop = Boolean(modeTouch() && game?.remote && !game.gui);
   const w = stage.clientWidth,
     h = stage.clientHeight;
@@ -329,6 +638,8 @@ function layout() {
   screen.style.height = screen.height * factor + "px";
   $('[data-do="fit"]').classList.toggle("on", crop);
 }
+// MapView.resize already refreshes exactly when its pixel bounds change.
+// A second refresh here cancels the first page on high-latency links.
 new ResizeObserver(layout).observe(stage);
 function point(e) {
   const r = screen.getBoundingClientRect();
@@ -343,33 +654,109 @@ function point(e) {
     cy: e.clientY,
   };
 }
+const sheets = $$("#machineDrawer > .sheet");
 function modalOpen(name) {
+  if (modal === name && name) return;
+  clearTimeout(drawerClose);
+  const shade = $("#shade");
+  const leaving = !name && drawer.enabled;
+  if (modal === "station") inspector.close(leaving);
+  if (modal === "net") networks.close(leaving);
+  if (modal === "plans") plans.close();
+  if (modal === "overview") overview.close();
+  if (modal === "world") world.close();
+  if (modal === "catalog") {
+    deck.picking = null;
+    quickRun++;
+  }
   modal = name;
-  $("#shade").hidden = !name;
-  $("#settings").hidden = name !== "settings";
-  $("#catalog").hidden = name !== "catalog";
-  $("#numberPad").hidden = name !== "number";
+  $('[data-do="clipboard"]').setAttribute("aria-expanded", String(name === "blueprints"));
+  shade.classList.toggle("leaving", leaving);
+  const conceal = () => {
+    shade.hidden = true;
+    drawer.node.hidden = true;
+    $("#station").replaceChildren();
+    $("#net").replaceChildren();
+  };
   if (name) {
-    gestures.abort();
-    if (!modeTouch()) release();
-  } else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    stopMapKeys();
+    // A completed tap can open a drawer before its grid highlight fades.
+    // Cancel ongoing contacts, but let the finished tap keep its timer.
+    if (gestures.phase !== "idle") gestures.abort();
+    shade.hidden = false;
+    shade.classList.toggle("drawerView", modeTouch());
+    for (const sheet of sheets) {
+      sheet.hidden = sheet.id !== (name === "number" ? "numberPad" : name);
+      if (!sheet.hidden) {
+        sheet.scrollTop = 0;
+        for (const el of sheet.querySelectorAll("#items,.itemGroups,#breakdown")) el.scrollTo(0, 0);
+      }
+    }
+    if (modeTouch()) drawer.show(name);
+    else {
+      drawer.hide(true);
+      drawer.node.hidden = false;
+      release();
+    }
+  } else {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    drawer.hide(!leaving);
+    if (leaving) drawerClose = setTimeout(conceal, 200);
+    else conceal();
+  }
 }
 function setQuality(q) {
   quality = q;
   $$("[data-quality]").forEach((b) => b.classList.toggle("on", b.dataset.quality === q));
-  if (paired) send({ type: "quality", mode: q });
+  if (paired && (!scriptOnly || !modeTouch()))
+    send({ type: "quality", mode: q, code: avcModule ? "avc" : "jpeg" });
 }
 function state(data) {
   const old = game;
   game = data.game || null;
   const before = condition;
+  const oldVideo = video;
+  video = modeTouch() ? data.video === true : true;
+  supportsVideo = !scriptOnly && data.supportsVideo !== false;
+  gestures.continuous = dataView();
+  if (oldVideo !== video) {
+    rendered = 0;
+    pendingFrame = null;
+    gestures.abort();
+    map.clear();
+    delete screen.dataset.map;
+    $("#performance").textContent = "";
+  }
   condition = data.condition;
   if (before === "ready" && condition !== "ready") {
+    stopDecoder();
     release();
     rendered = 0;
     modalOpen("");
   }
-  if (old?.tick > game?.tick || condition === "waiting") resetCatalog();
+  if (old?.tick > game?.tick || condition === "waiting") {
+    resetCatalog();
+    world.reset();
+    map.clear();
+    if (modal === "station") modalOpen("");
+  }
+  ensureTouchMap();
+  const dataReady = dataView() && condition === "ready" && !document.hidden;
+  if (dataReady) {
+    lastFrame = performance.now();
+    rendered = 1;
+    if ($("#performance").textContent !== t("数据")) $("#performance").textContent = t("数据");
+  }
+  if (old?.surface !== game?.surface || old?.tick > game?.tick) {
+    if (old?.surface && game?.surface && !(old.tick > game.tick)) world.remember(old.surface);
+    review.reset();
+    networks.cancel();
+    if (["details", "plans", "station", "net", "overview", "world"].includes(modal)) modalOpen("");
+  }
+  map.sync(game, dataReady);
+  world.sync(dataReady, old?.surface !== game?.surface);
+  if (modal === "station" && (!dataReady || game.gui || game.item !== "empty" || !game.remote)) modalOpen("");
+  if (!map.active) delete screen.dataset.map;
   if (old?.gui !== game?.gui || old?.remote !== game?.remote) {
     gestures.abort();
     resetOptions();
@@ -378,14 +765,41 @@ function state(data) {
     layout();
   }
   armed = Boolean(data.armed) && condition === "ready";
-  reflect();
+  review.sync(game, dataReady && game.remote && !game.gui, armed);
+  if (!dataReady || !game.remote || game.gui) networks.cancel();
+  reflect(true);
 }
-function reflect() {
+let lastControls;
+function reflect(poll = false) {
   const ok = condition === "ready" && game && rendered > 0;
   const needsMap = ok && modeTouch() && !game.remote;
+  const blocked = ok && dataView() && game.remote && game.gui > 0;
+  // Polls update the world clock even when all visible controls are the
+  // same. Do not rebuild labels or force a layout in the middle of a pan.
+  const controls =
+    ok && dataView()
+      ? [
+          game.surface,
+          game.gui,
+          game.remote,
+          game.item,
+          armed,
+          supportsVideo,
+          touchOnly(),
+          items.length,
+        ].join("|")
+      : null;
+  if (poll && controls && controls === lastControls && (catalogDone || catalogPage !== -1)) return;
+  lastControls = controls;
+  player.classList.toggle("pocket", !!dataView());
   const interrupted = condition === "paused" && game;
   const prompts = {
     waiting: ["等待单人游戏", "请在主机启用模组，从 FactoryPad 启动游戏并载入单人存档。"],
+    blocked: ["游戏内面板已打开", "点返回游戏关闭面板，继续使用简洁模式。"],
+    upgrade: ["请更新模组", "电脑上的模组和连接工具需要使用同一版本。"],
+    minimized: ["游戏已最小化", "恢复游戏窗口，或切回简洁模式。"],
+    window: ["没有可串流的游戏窗口", "当前游戏没有可见窗口，仍可用简洁模式操作地图。"],
+    unavailable: ["桌面暂不可用", "请检查电脑是否锁屏或已断开登录。"],
     paused: [
       "游戏未响应",
       "如果游戏已暂停，请返回游戏或解除暂停。否则请确认已启用模组，且正在运行单人存档。",
@@ -393,59 +807,165 @@ function reflect() {
     background: ["游戏已切到后台", "请把主机上的游戏窗口切回前台。"],
     capture: ["无法取得游戏画面", "请检查游戏窗口，建议用窗口模式。"],
     offline: ["正在重新连接", "连接中断时会自动释放按键。"],
-    map: ["轻点进入地图", "拖动平移，双指缩放。长按后拖动可以框选。"],
+    map: game?.gui
+      ? ["游戏内面板已打开", "请在电脑上关闭游戏内面板，随后会自动打开地图。"]
+      : ["正在打开地图", "拖动平移，双指缩放。长按后拖动可以框选。"],
     starting: ["正在连接游戏", "正在接收实时画面…"],
   };
-  const [title, hint] = (prompts[needsMap ? "map" : condition] || prompts.starting).map(t);
-  $("#cover").hidden = Boolean(ok && !needsMap);
+  const [title, hint] = (prompts[needsMap ? "map" : blocked ? "blocked" : condition] || prompts.starting).map(
+    t
+  );
+  $("#cover").hidden = Boolean(ok && !needsMap && !blocked);
   $("#reason").textContent = title;
   $("#hint").textContent = hint;
-  $("#enterMap").hidden = !needsMap;
-  $('[data-do="resume"]').hidden = !interrupted;
-  $('[data-do="unpause"]').hidden = !interrupted;
+  $('[data-do="resume"]').hidden = !interrupted && !blocked;
+  $('[data-do="unpause"]').hidden = !interrupted || (scriptOnly && modeTouch());
+  $("#returnSimple").hidden = modeTouch() || ok || !paired;
   $("#dot").classList.toggle("live", Boolean(ok));
-  $("#zoom").hidden = !ok || needsMap;
-  $("#tools").hidden = inPanel();
+  const watching = !!(game?.pocket && video && modeTouch());
+  $("#zoom").hidden = !ok || needsMap || blocked || dataView();
+  $("#network").hidden = !dataView() || !ok || needsMap || blocked;
+  for (const id of ["altMode", "surfaceList", "alerts"]) $("#" + id).hidden = $("#network").hidden;
+  const fit = $("header [data-do=fit]");
+  if (fit.dataset.kind !== (dataView() ? "locate" : "fit")) {
+    fit.dataset.kind = dataView() ? "locate" : "fit";
+    fit.replaceChildren(icon(fit.dataset.kind));
+  }
+  fit.title = t(dataView() ? "回到角色位置" : "铺满 / 完整");
+  fit.setAttribute("aria-label", fit.title);
+  if (dataView()) fit.classList.remove("on");
+  $("#tools").hidden = inPanel() || watching;
+  deck.sync(modeTouch() && !inPanel() && !watching, !!(ok && dataView() && game.remote && !blocked));
+  $("#watchTools").hidden = !watching || inPanel() || !ok || needsMap;
+  $("#quality").hidden = dataView() || (scriptOnly && modeTouch());
+  $("#picker").hidden = dataView() || scriptOnly;
+  const toggle = $('[data-do="video"]');
+  toggle.hidden = !supportsVideo || !modeTouch() || !game?.pocket;
+  toggle.textContent = t(video ? "关闭串流，回到简洁模式" : "开启原版画面串流");
+  $("#switch").hidden = touchOnly() && modeTouch();
   $("#panelTools").hidden = !inPanel();
-  $("#wires").hidden = !modeTouch() || !ok || needsMap || inPanel();
+  $("#wires").hidden = !!game?.pocket || !modeTouch() || !ok || needsMap || inPanel() || blocked;
   for (const b of $$("#panelTools button")) b.disabled = !ok;
   player.classList.toggle("removing", armed);
   const held = game?.item || "empty";
+  $("#context").hidden =
+    watching || !modeTouch() || !ok || needsMap || blocked || inPanel() || (held === "empty" && !armed);
+  $('[data-do="rotate"]').hidden = [
+    "empty",
+    "deconstruction-planner",
+    "copy-paste-tool",
+    "cut-paste-tool",
+    "upgrade-planner",
+    "red-wire",
+    "green-wire",
+    "copper-wire",
+  ].includes(held);
   const labels = {
-    "copy-paste-tool": "复制 · 长按框选",
-    "cut-paste-tool": "剪切 · 长按框选",
-    blueprint: "粘贴 · 轻点放置",
+    "copy-paste-tool": touchOnly() ? "复制 · 长按框选" : "复制 · 右键框选",
+    "cut-paste-tool": touchOnly() ? "剪切 · 长按框选" : "剪切 · 右键框选",
+    "upgrade-planner": touchOnly() ? "升级 · 长按框选" : "升级 · 右键框选",
+    blueprint: dataView() ? (touchOnly() ? "长按移动蓝图" : "右键拖动蓝图") : "粘贴 · 轻点放置",
     "deconstruction-planner": "请先点拆除",
     "red-wire": "红线",
     "green-wire": "绿线",
-    empty: game?.remote ? "地图" : "角色视图",
+    "copper-wire": "铜线",
+    empty: modeTouch() || game?.remote ? "地图" : "角色视图",
   };
   const name = items.find((x) => x.id === held)?.name;
-  for (const b of $$("#wires button"))
-    b.classList.toggle("selected", held === (b.dataset.do === "redWire" ? "red-wire" : "green-wire"));
-  $("#tool").textContent = ok
-    ? armed
-      ? t("拆除中 · 点取消退出")
-      : inPanel()
-        ? (game.gui === 3 ? t("原版建造栏") : t("机器与物品")) +
-          (held !== "empty" ? " · " + (name || held) : "")
-        : t(labels[held]) || name || held
-    : title;
-  for (const button of $$("#tools button")) {
+  for (const b of $$("#wires button, #extras [data-do$='Wire']"))
+    b.classList.toggle("selected", held === b.dataset.do.replace("Wire", "-wire"));
+  $("#tool").textContent =
+    ok && !needsMap
+      ? armed
+        ? t("拆除中 · 点取消退出")
+        : inPanel()
+          ? (game.gui === 3 ? t("原版建造栏") : t("机器与物品")) +
+            (held !== "empty" ? " · " + (name || held) : "")
+          : t(labels[held]) || name || held
+      : title;
+  for (const button of $$("#tools button,#context button,#clipboard button")) {
     const id = button.dataset.do;
-    button.disabled = !ok || (needsMap && id !== "map");
+    if (id === "plans" || id === "upgrade") button.hidden = !dataView();
+    button.disabled = !ok || needsMap || blocked;
     const selected =
       (armed && id === "remove") ||
+      (id === "clipboard" &&
+        ["blueprint", "copy-paste-tool", "cut-paste-tool", "upgrade-planner"].includes(held)) ||
       (id === "copy" && held === "copy-paste-tool") ||
       (id === "cut" && held === "cut-paste-tool") ||
+      (id === "upgrade" && held === "upgrade-planner") ||
       (id === "paste" && held === "blueprint");
     button.classList.toggle("selected", selected);
     if (id === "remove") button.setAttribute("aria-pressed", String(armed));
   }
   if (ok && game.remote && modeTouch() && !catalogDone && catalogPage === -1) loadPage(0);
-  $("#streamInfo").textContent = rendered
-    ? screen.width + " × " + screen.height + "   /   " + fps + " FPS   /   " + mbps + " Mbps"
-    : "";
+  $("#streamInfo").textContent =
+    dataView() || (scriptOnly && modeTouch())
+      ? t("简洁模式 · 未启用串流")
+      : rendered
+        ? `${videoLabel}   /   ${screen.width} × ${screen.height}   /   ${fps} FPS   /   ${mbps} Mbps`
+        : "";
+}
+function stopDecoder() {
+  avcPlayer?.close();
+  avcPlayer = null;
+  pendingFrame = null;
+}
+function configureStream(ws, config) {
+  stopDecoder();
+  avcReceiving = config.codec !== "jpeg";
+  videoLabel = avcReceiving ? "H.264 " + config.encoder : "JPEG";
+  if (!avcReceiving || document.hidden || modeTouch()) return;
+  const fallback = () => {
+    if (ws !== socket) return;
+    stopDecoder();
+    avcModule = null;
+    release();
+    rendered = 0;
+    reflect();
+    setQuality(quality);
+  };
+  try {
+    avcPlayer = new avcModule.AvcPlayback(
+      config,
+      (image, seq) => {
+        if (ws !== socket || document.hidden || condition !== "ready" || modeTouch()) return;
+        drawStream(image, seq);
+        send({ type: "ack", frame: seq });
+      },
+      fallback
+    );
+  } catch {
+    fallback();
+  }
+}
+function drawStream(image, seq) {
+  const width = image.videoWidth || image.width;
+  const height = image.videoHeight || image.height;
+  if (screen.width !== width || screen.height !== height || !rendered) {
+    screen.width = width;
+    screen.height = height;
+    layout();
+  }
+  draw.drawImage(image, 0, 0);
+  drawLens();
+  const first = !rendered;
+  rendered = seq;
+  painted++;
+  lastFrame = performance.now();
+  if (first) reflect();
+  if (pendingNative && video) {
+    send({ type: "ack", frame: seq });
+    send({ type: "station", gui: pendingNative, action: "native" });
+    pendingNative = null;
+  }
+  if (lastFrame - lastTime >= 1000) {
+    fps = Math.round((painted * 1000) / (lastFrame - lastTime));
+    mbps = ((kiloBytes * 8) / (lastFrame - lastTime)).toFixed(1);
+    $("#performance").textContent = fps + " FPS";
+    kiloBytes = painted = 0;
+    lastTime = lastFrame;
+  }
 }
 async function paint() {
   if (decoding) return;
@@ -464,26 +984,9 @@ async function paint() {
           await img.decode();
           image = img;
         }
-        if (frame.source !== socket || document.hidden || condition !== "ready") continue;
-        if (screen.width !== image.width || screen.height !== image.height || !rendered) {
-          screen.width = image.width;
-          screen.height = image.height;
-          layout();
-        }
-        draw.drawImage(image, 0, 0);
-        drawLens();
-        const first = !rendered;
-        rendered = frame.seq;
-        painted++;
-        lastFrame = performance.now();
-        if (first) reflect();
-        if (lastFrame - lastTime >= 1000) {
-          fps = Math.round((painted * 1000) / (lastFrame - lastTime));
-          mbps = ((kiloBytes * 8) / (lastFrame - lastTime)).toFixed(1);
-          $("#performance").textContent = fps + " FPS";
-          kiloBytes = painted = 0;
-          lastTime = lastFrame;
-        }
+        if (frame.source !== socket || document.hidden || condition !== "ready" || dataView() || avcReceiving)
+          continue;
+        drawStream(image, frame.seq);
       } catch {
         if (frame.source === socket) {
           release();
@@ -502,6 +1005,9 @@ async function paint() {
   }
 }
 function resetCatalog() {
+  quickItems = [];
+  quickRun++;
+  quickDone = false;
   clearTimeout(askTimer);
   catalogPage = -1;
   catalogDone = false;
@@ -515,62 +1021,93 @@ function loadPage(page) {
     return;
   }
   catalogPage = page;
-  send({ type: "catalog", page });
+  send({ type: "catalog", page, mode: compactCatalog ? "packed" : undefined });
   askTimer = setTimeout(() => loadPage(page), 1500);
 }
-function gotCatalog(r) {
+async function gotCatalog(r) {
   if (r.page !== catalogPage || catalogDone) return;
+  if (r.data?.packed) {
+    const pending = askTimer;
+    const source = socket;
+    const stale = () => pending !== askTimer || source !== socket || r.page !== catalogPage || catalogDone;
+    try {
+      const rows = await unpackJSON(r.data.packed);
+      if (stale()) return;
+      if (!Array.isArray(rows)) throw Error("catalog");
+      r.data.items = rows;
+    } catch {
+      if (stale()) return;
+      compactCatalog = false;
+      return loadPage(r.page);
+    }
+  }
   clearTimeout(askTimer);
   if (!r.data || r.data.waiting) {
     askTimer = setTimeout(() => loadPage(r.page), 300);
     return;
   }
-  if (r.page === 0) items = [];
+  if (r.page === 0) {
+    items = [];
+    barrelColors(r.data.barrels);
+  }
   if (Array.isArray(r.data.items)) items.push(...r.data.items);
   catalogDone = r.data.last;
   if (!catalogDone) loadPage(r.page + 1);
   if (modal === "catalog") renderItems();
 }
-function symbol(it) {
-  const id = it.id;
-  if (/belt|splitter/.test(id)) return "belt";
-  if (/chest|storage-tank/.test(id)) return "storage";
-  if (/pole|power|solar|accumulator|substation|electric-energy/.test(id)) return "power";
-  if (/inserter/.test(id)) return "arm";
-  if (/rail|train|wagon|locomotive/.test(id)) return "rail";
-  if (/pipe|pump/.test(id)) return "pipe";
-  if (it.category === "production") return "factory";
-  if (it.category === "combat") return "guard";
-  return "block";
+async function showQuickPicker(hasValue) {
+  category = "all";
+  $("#search").value = "";
+  $("#catalogTitle").textContent = t("快捷栏") + " · " + deck.picking.page + " / " + deck.picking.button;
+  $("#unsetSlot").hidden = !hasValue;
+  modalOpen("catalog");
+  renderItems();
+  if (quickDone) return;
+  const run = ++quickRun;
+  quickItems = [];
+  try {
+    for (let page = 0; page < 4096 && run === quickRun;) {
+      const r = await rpc.ask("quick", { mode: "items", page });
+      if (run !== quickRun) return;
+      if (r.waiting) {
+        await new Promise((resolve) => setTimeout(resolve, 110));
+        continue;
+      }
+      quickItems.push(...Object.values(r.items || {}));
+      page++;
+      quickDone = r.last;
+      renderItems();
+      if (r.last) return;
+    }
+  } catch (e) {
+    if (run === quickRun) notice(problem(e.message));
+  }
 }
+$("#unsetSlot").onclick = () => {
+  deck.assign(null);
+  modalOpen("");
+};
+const catalogButtons = new WeakMap();
 function renderItems() {
   const groups = $("#groups"),
     list = $("#items");
+  const source = deck.picking ? quickItems : items;
   const categories = new Map([["all", t("全部")]]);
-  if (recent.length) categories.set("recent", t("最近"));
-  for (const it of items) categories.set(it.category, it.group);
+  if (recent.length && !deck.picking) categories.set("recent", t("最近"));
+  for (const it of source) categories.set(it.category, it.group);
   if (!categories.has(category)) category = "all";
-  const previous = groups.scrollLeft;
-  groups.replaceChildren();
-  list.replaceChildren();
-  for (const [value, label] of categories) {
-    const b = document.createElement("button");
-    b.textContent = label;
-    b.classList.toggle("on", value === category);
-    b.onclick = () => {
-      category = value;
-      $("#search").value = "";
-      renderItems();
-      list.scrollTop = 0;
-    };
-    groups.append(b);
-  }
-  groups.scrollLeft = previous;
   const q = $("#search").value.trim().toLowerCase();
+  itemGroups(groups, categories, q ? "all" : category, (value) => {
+    category = value;
+    $("#search").value = "";
+    renderItems();
+    list.scrollTo(0, 0);
+  });
+  const nodes = [];
   const ordered =
     category === "recent" && !q
       ? recent.map((id) => items.find((it) => it.id === id)).filter(Boolean)
-      : items;
+      : source;
   for (const it of ordered) {
     if (
       q
@@ -578,6 +1115,12 @@ function renderItems() {
         : category !== "all" && category !== "recent" && category !== it.category
     )
       continue;
+    const cached = catalogButtons.get(it);
+    if (cached) {
+      cached.classList.toggle("on", it.id === game?.item);
+      nodes.push(cached);
+      continue;
+    }
     const b = document.createElement("button");
     b.dataset.item = it.id;
     b.title = it.id;
@@ -592,33 +1135,64 @@ function renderItems() {
             ? "#f8c867"
             : "#89cfba"
     );
-    b.append(icon(symbol(it)), document.createTextNode(it.name));
+    b.append(art(it.id), document.createTextNode(it.name));
     b.onclick = () => {
+      if (deck.picking) {
+        deck.assign(it.id);
+        modalOpen("");
+        return;
+      }
       recent = [it.id, ...recent.filter((id) => id !== it.id)].slice(0, 12);
       modalOpen("");
       send({ type: "action", action: "pick", id: it.id });
       notice(
-        t("已选 %s · 轻点放置，长按连建").replace("%s", () => it.name),
+        t("已选 %s · 轻点放置").replace("%s", () => it.name),
         1600
       );
     };
-    list.append(b);
+    catalogButtons.set(it, b);
+    nodes.push(b);
   }
-  if (!list.children.length) {
-    const p = document.createElement("p");
-    p.textContent = t(catalogDone ? "没有匹配的建筑，可试试原版 E。" : "正在读取游戏中的物品…");
-    list.append(p);
-  }
+  updateItemGrid(
+    list,
+    nodes,
+    nodes.length
+      ? ""
+      : t((deck.picking ? quickDone : catalogDone) ? "没有匹配的建筑" : "正在读取游戏中的物品…")
+  );
 }
 
+let releasing = null;
+function retireSocket() {
+  stopDecoder();
+  const old = socket;
+  socket = null;
+  if (!old) return;
+  if (paired && old.readyState !== WebSocket.CLOSED) {
+    // The host grants control to one client. A rapid rejoin must wait for
+    // the old connection to finish its close handshake and release input.
+    releasing = old;
+    const finish = () => {
+      if (releasing === old) releasing = null;
+    };
+    old.addEventListener("close", () => setTimeout(finish, 60), { once: true });
+    setTimeout(finish, 2200);
+  }
+  old.close();
+}
 function disconnect(message = "") {
+  connectIcons(null);
   release();
+  map.clear();
+  review.reset();
+  rpc.reset();
+  inspector.close();
+  networks.cancel();
+  pendingNative = null;
   reconnectEnabled = false;
   clearTimeout(retry);
   clearInterval(beat);
-  const old = socket;
-  socket = null;
-  old?.close();
+  retireSocket();
   pendingFrame = null;
   paired = connecting = false;
   secret = "";
@@ -629,11 +1203,18 @@ function disconnect(message = "") {
   $("#message").textContent = t(message);
   $("#join").disabled = false;
   $("#code").value = "";
+  refreshPairing();
   draw.clearRect(0, 0, screen.width, screen.height);
 }
 function connect() {
-  if (connecting || !secret) return;
+  if (paired || connecting || (codeRequired && !secret)) return;
   clearTimeout(retry);
+  if (releasing) {
+    $("#join").disabled = true;
+    $("#message").textContent = t("正在连接…");
+    retry = setTimeout(connect, 85);
+    return;
+  }
   connecting = true;
   const ws = new WebSocket(
     (location.protocol === "https:" ? "wss:" : "ws:") + "//" + location.host + "/connect"
@@ -644,19 +1225,51 @@ function connect() {
   const limit = setTimeout(() => {
     if (socket === ws && connecting) ws.close();
   }, 7000);
-  ws.onopen = () => {
+  ws.onopen = async () => {
+    let module = null;
+    if (!modeTouch()) {
+      try {
+        const decoder = await import("./stream.js");
+        if (decoder.canPlayAvc()) module = decoder;
+      } catch {
+        // The JPEG path also works on older browsers and hosts.
+      }
+    }
+    if (socket !== ws) return;
+    avcModule = module;
+    avcReceiving = false;
+    videoLabel = "JPEG";
+    if (module) ws.binaryType = "arraybuffer";
     if (socket === ws) send({ type: "hello", secret, mode });
   };
   ws.onmessage = (e) => {
     if (ws !== socket) return;
     if (typeof e.data !== "string") {
-      kiloBytes += e.data.size / 1000;
-      pendingFrame = { source: ws, blob: e.data, seq: ++received };
+      if ((scriptOnly && modeTouch()) || dataView()) {
+        // Drain an in-flight frame during a mode switch without decoding it.
+        send({ type: "ack", frame: ++received });
+        return;
+      }
+      kiloBytes += (e.data.byteLength ?? e.data.size) / 1000;
+      if (avcReceiving) {
+        ++received;
+        if (avcPlayer) avcPlayer.push(e.data, received);
+        else send({ type: "ack", frame: received });
+        return;
+      }
+      const blob = e.data instanceof Blob ? e.data : new Blob([e.data], { type: "image/jpeg" });
+      pendingFrame = { source: ws, blob, seq: ++received };
       void paint();
       return;
     }
     const m = JSON.parse(e.data);
     switch (m.type) {
+      case "icons":
+        receiveIcons(m);
+        break;
+      case "stream":
+        if (!modeTouch()) configureStream(ws, m);
+        break;
       case "denied":
         if (m.error === "busy" && reconnectEnabled && tries < 3) {
           ws.close();
@@ -674,15 +1287,26 @@ function connect() {
         clearTimeout(limit);
         connecting = false;
         paired = reconnectEnabled = true;
+        connectIcons(modeTouch() ? send : null);
+        nextMapEntry = 0;
+        world.reset();
         tries = 0;
         $("#pair").hidden = true;
         player.hidden = false;
         $("#code").value = "";
         $("#message").textContent = "";
         received = rendered = painted = kiloBytes = 0;
+        $("#performance").textContent = "";
         lastTime = performance.now();
         resetCatalog();
         game = null;
+        map.clear();
+        review.reset();
+        rpc.reset();
+        inspector.close();
+        networks.cancel();
+        pendingNative = null;
+        video = !modeTouch();
         condition = "starting";
         modalOpen("");
         setQuality(quality);
@@ -699,8 +1323,21 @@ function connect() {
       case "state":
         state(m);
         break;
+      case "pocket":
+        rpc.accept(m);
+        break;
+      case "atlas":
+        void map.accept(m);
+        break;
+      case "world":
+        if (m.error) notice(problem(m.error));
+        map.refresh();
+        break;
+      case "station":
+        if (dataView()) inspector.accept(m);
+        break;
       case "catalog":
-        gotCatalog(m);
+        void gotCatalog(m);
         break;
       case "notice":
         notice(m.text);
@@ -710,6 +1347,8 @@ function connect() {
   ws.onclose = () => {
     clearTimeout(limit);
     if (socket !== ws) return;
+    connectIcons(null);
+    stopDecoder();
     connecting = paired = false;
     release();
     clearInterval(beat);
@@ -717,17 +1356,20 @@ function connect() {
       disconnect("无法连接，请检查主机地址、配对码与网络。");
       return;
     }
+    map.clear();
+    review.reset();
+    rpc.reset();
+    modalOpen("");
     condition = "offline";
     reflect();
     retry = setTimeout(connect, Math.min(3500, 500 * ++tries));
+    refreshPairing();
   };
 }
 function changeMode() {
   modalOpen("");
   release();
-  const old = socket;
-  socket = null;
-  old?.close();
+  retireSocket();
   clearInterval(beat);
   paired = connecting = false;
   selectMode(modeTouch() ? "desktop" : "touch");
@@ -737,12 +1379,91 @@ function changeMode() {
   retry = setTimeout(connect, 300);
 }
 async function action(id) {
-  if (id === "clear" || id === "map" || (id === "remove" && armed)) {
+  if (id === "alt" || id === "robots") {
+    setLayer(id, !map[id], true);
+    return;
+  }
+  if (id === "surfaces" || id === "alerts") {
+    if (dataView() && map.active) world.open(id);
+    return;
+  }
+  if (id === "home") id = "fit";
+  if (
+    [
+      "build",
+      "copy",
+      "cut",
+      "paste",
+      "remove",
+      "upgrade",
+      "plans",
+      "redWire",
+      "greenWire",
+      "copperWire",
+    ].includes(id) &&
+    deck.enabled &&
+    deck.level === 2
+  )
+    deck.settle(1);
+  if (id === "cancelTarget") {
+    networks.cancel();
+    return;
+  }
+  if (id === "statistics" || id === "research") {
+    if (deck.enabled && dataView()) overview.open(id);
+    return;
+  }
+  if (id === "network" && map.camera) {
+    networks.open({ x: map.camera.x, y: map.camera.y });
+    return;
+  }
+  if (id === "stopVideo") id = "video";
+  if (id === "nativePicker") id = "picker";
+  if (
+    [
+      "clear",
+      "pick",
+      "build",
+      "cut",
+      "copy",
+      "paste",
+      "upgrade",
+      "remove",
+      "redWire",
+      "greenWire",
+      "copperWire",
+      "undo",
+      "redo",
+    ].includes(id)
+  ) {
+    networks.cancel();
+    if (review.mode && !review.submitting && id !== "build") {
+      review.reset();
+      if (id === "paste" || id === "undo" || id === "redo") review.item = null;
+    }
+  }
+  if (id !== "clipboard" && id !== "close" && id !== "plans" && modal === "blueprints") modalOpen("");
+  if (id === "resume" && dataView() && game?.gui) id = "escape";
+  if (id === "clear" || (id === "remove" && armed)) {
     clearTimeout(notices);
     $("#toast").hidden = true;
   }
   switch (id) {
+    case "plans":
+      if (dataView()) plans.open();
+      return;
+    case "clipboard":
+      modalOpen(modal === "blueprints" ? "" : "blueprints");
+      return;
+    case "video":
+      toggleVideo(!video);
+      return;
     case "fit":
+      if (dataView()) {
+        if (map.player) map.center({ x: map.player[0], y: map.player[1] });
+        else map.center(game);
+        return;
+      }
       if (inPanel()) {
         panel.reset(!panel.full);
         layout();
@@ -751,6 +1472,7 @@ async function action(id) {
       userFit = true;
       crop = !crop;
       layout();
+      map.refresh(true);
       notice(crop ? "已铺满屏幕 · 边缘可能裁切" : "显示完整游戏画面");
       return;
     case "fullscreen":
@@ -776,6 +1498,8 @@ async function action(id) {
       changeMode();
       return;
     case "build":
+      $("#catalogTitle").textContent = t("建造虚影");
+      $("#unsetSlot").hidden = true;
       if (armed) send({ type: "action", action: "clear" });
       $("#search").value = "";
       category = "all";
@@ -791,6 +1515,7 @@ async function action(id) {
       return;
     case "redWire":
     case "greenWire":
+    case "copperWire":
       notice("依次点两个端点，再点取消放下电线");
       break;
     case "picker":
@@ -803,13 +1528,15 @@ async function action(id) {
       break;
     case "cut":
     case "copy":
-      notice("长按后拖动框选，再轻点粘贴", 1800);
+    case "upgrade":
+      notice(touchOnly() ? "长按拖动框选，点确认后再生效" : "右键拖动框选，点确认后再生效", 1500);
       break;
     case "escape":
       modalOpen("");
       break;
   }
   send({ type: "action", action: id });
+  if (dataView()) map.refresh(false, 180);
 }
 const mouseModes = ["right", "middle", "up", "down"];
 for (const b of $$("#panelTools button"))
@@ -875,24 +1602,35 @@ $$("[data-do]").forEach(
       void action(b.dataset.do);
     })
 );
-$$("[data-mode]").forEach((b) => (b.onclick = () => selectMode(b.dataset.mode)));
+$$("#login [data-mode]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      if (!connecting) selectMode(b.dataset.mode);
+    })
+);
 $$("[data-language]").forEach(
   (b) =>
     (b.onclick = () => {
       localize(true);
+      deck.render();
       $("#message").textContent = "";
-      for (const [id, label] of toolbar) $('#tools [data-do="' + id + '"] span').textContent = t(label);
-      $("#switch").textContent = t(modeTouch() ? "切到键鼠" : "切到触屏");
+      for (const [id, label] of toolbar) $('[data-do="' + id + '"] span').textContent = t(label);
+      $("#switch").textContent = t(modeTouch() ? "切到串流模式" : "切到简洁模式");
       reflect();
     })
 );
 $$("[data-quality]").forEach((b) => (b.onclick = () => setQuality(b.dataset.quality)));
-$("#shade").onclick = (e) => {
-  if (e.target === $("#shade")) modalOpen("");
+// Desktop dialogs dismiss on their backdrop. A touch drawer stays put
+// while the user pans or pinches the part of the map that is still visible.
+$("#shade").onpointerdown = (e) => {
+  if (!modeTouch() && e.target === $("#shade")) {
+    e.preventDefault();
+    modalOpen("");
+  }
 };
 $("#search").oninput = () => {
   renderItems();
-  $("#items").scrollTop = 0;
+  $("#items").scrollTo(0, 0);
 };
 function updateHold() {
   gestures.delay = Number($("#hold").value);
@@ -920,14 +1658,55 @@ $("#hold").oninput = () => {
 $("#login").onsubmit = (e) => {
   e.preventDefault();
   const code = $("#code").value.replace(/\s/g, "");
-  if (!/^\d{8}$/.test(code)) {
+  if (codeRequired && !/^\d{8}$/.test(code)) {
     $("#message").textContent = t("请输入完整的 8 位数字");
     return;
   }
-  secret = code;
+  secret = codeRequired ? code : "";
   connect();
 };
 
+let rightPointer = null;
+const moving = new Set();
+let altKey = null;
+let moveFrame, moveTime;
+function stopMapKeys() {
+  moving.clear();
+  cancelAnimationFrame(moveFrame);
+  moveFrame = 0;
+}
+function moveCamera(now) {
+  moveFrame = 0;
+  if (
+    !moving.size ||
+    !dataView() ||
+    !canPlay() ||
+    !map.active ||
+    !map.ready ||
+    document.activeElement?.matches("input,textarea,select,[contenteditable=true]") ||
+    game.gui ||
+    gestures.phase !== "idle" ||
+    review.drag
+  ) {
+    stopMapKeys();
+    return;
+  }
+  const dx = Number(moving.has("KeyD")) - Number(moving.has("KeyA")),
+    dy = Number(moving.has("KeyS")) - Number(moving.has("KeyW"));
+  const distance = (Math.min(50, Math.max(0, now - moveTime)) * 0.56) / (Math.hypot(dx, dy) || 1);
+  moveTime = now;
+  if (dx || dy) map.scroll(dx * distance, dy * distance);
+  moveFrame = requestAnimationFrame(moveCamera);
+}
+function escapeSimple() {
+  if (networks.target) networks.cancel();
+  else if (review.mode) review.cancel();
+  else if (game?.gui || (game && !dataView())) action("escape");
+  else if (game && (game.item !== "empty" || armed)) action("clear");
+  else if (deck.enabled && deck.level === 2) deck.settle(1);
+  else if (deck.enabled && deck.level === 1) deck.settle(0);
+  else if (deck.enabled) deck.settle(1);
+}
 function mouse(e, type, extra = {}) {
   const p = point(e);
   send({ type, x: p.x, y: p.y, button: e.button, ...extra });
@@ -937,9 +1716,16 @@ screen.addEventListener("dragstart", (e) => e.preventDefault());
 screen.addEventListener("pointerdown", (e) => {
   if (!canPlay()) return;
   e.preventDefault();
+  if (review.drag?.kind === "handle") return;
   screen.setPointerCapture(e.pointerId);
   if (modeTouch()) {
-    if (game.remote && e.button === 0) gestures.begin(e.pointerId, point(e), armed);
+    if (!game.remote) return;
+    const localMouse = dataView() && e.pointerType === "mouse";
+    if (localMouse && e.button === 2 && !modal && gestures.phase === "idle") {
+      rightPointer = e.pointerId;
+      mapCommand({ type: "down", ...point(e) });
+    } else if (e.button === 0 && rightPointer == null)
+      gestures.begin(e.pointerId, point(e), armed, !localMouse);
   } else {
     pointerButtons.add(e.button);
     mouse(e, "down");
@@ -948,7 +1734,8 @@ screen.addEventListener("pointerdown", (e) => {
 screen.addEventListener("pointermove", (e) => {
   if (!canPlay()) return;
   if (modeTouch()) {
-    gestures.move(e.pointerId, point(e));
+    if (e.pointerId === rightPointer) mapCommand({ type: "move", ...point(e) });
+    else gestures.move(e.pointerId, point(e));
     return;
   }
   // Chorded mouse presses only generate pointermove on the second button.
@@ -964,19 +1751,23 @@ screen.addEventListener("pointermove", (e) => {
   mouse(e, "move");
 });
 screen.addEventListener("pointerup", (e) => {
-  if (modeTouch()) gestures.end(e.pointerId, point(e));
+  if (modeTouch() && e.pointerId === rightPointer) {
+    rightPointer = null;
+    if (canPlay()) mapCommand({ type: "up", ...point(e) });
+    else review.abort();
+  } else if (modeTouch()) gestures.end(e.pointerId, point(e));
   else if (pointerButtons.delete(e.button)) mouse(e, "up");
 });
 screen.addEventListener("pointercancel", release);
 screen.addEventListener("lostpointercapture", (e) => {
-  if (gestures.points.has(e.pointerId) || pointerButtons.size) release();
+  if (e.pointerId === rightPointer || gestures.points.has(e.pointerId) || pointerButtons.size) release();
 });
 screen.addEventListener(
   "wheel",
   (e) => {
     e.preventDefault();
     if (!canPlay() || !e.deltaY) return;
-    if (modeTouch()) gestures.zoom(e.deltaY < 0 ? 1.23 : 1 / 1.23);
+    if (modeTouch()) gestures.zoom(e.deltaY < 0 ? 1.23 : 1 / 1.23, dataView() ? point(e) : undefined);
     else
       mouse(e, "wheel", {
         steps: -Math.sign(e.deltaY) * Math.min(5, Math.max(1, Math.round(Math.abs(e.deltaY) / 100))),
@@ -986,14 +1777,53 @@ screen.addEventListener(
 );
 window.addEventListener("keydown", (e) => {
   if (!paired || e.metaKey || document.hidden) return;
-  if (modal) {
-    if (e.key === "Escape") {
+  if (!e.repeat) altKey = null;
+  if (
+    dataView() &&
+    !modal &&
+    !e.ctrlKey &&
+    !e.shiftKey &&
+    /^Alt(Left|Right)$/.test(e.code) &&
+    !e.target.matches?.("input,textarea,select,[contenteditable=true]")
+  ) {
+    e.preventDefault();
+    if (!e.repeat) altKey = e.code;
+    return;
+  }
+  if (modal && (!dataView() || !/^Key[WASD]$/.test(e.code))) {
+    if (e.key === "Escape" && !e.isComposing) {
       e.preventDefault();
-      modalOpen("");
+      if (e.repeat) return;
+      if (modal === "station" && inspector.picker) inspector.back();
+      else if (modal === "plans" && !$("#bookForm").hidden) plans.edit(false);
+      else if (modal === "plans" && plans.folder?.depth) plans.request("up");
+      else modalOpen("");
     }
     return;
   }
-  if (modeTouch()) return;
+  if (modeTouch()) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      if (!e.repeat) escapeSimple();
+    } else if (
+      dataView() &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.isComposing &&
+      !e.target.matches?.("input,textarea,select,[contenteditable=true]") &&
+      /^Key[WASD]$/.test(e.code) &&
+      canPlay()
+    ) {
+      e.preventDefault();
+      if (e.repeat || moving.has(e.code)) return;
+      moving.add(e.code);
+      if (!moveFrame) {
+        moveTime = performance.now() - 16;
+        moveCamera(performance.now());
+      }
+    }
+    return;
+  }
   if (!canPlay() && !(condition === "paused" && ["Escape", "Pause"].includes(e.code))) return;
   if ((e.altKey && ["Tab", "F4"].includes(e.code)) || e.code.startsWith("Meta")) return;
   e.preventDefault();
@@ -1002,6 +1832,14 @@ window.addEventListener("keydown", (e) => {
   send({ type: "key", code: e.code, down: true });
 });
 window.addEventListener("keyup", (e) => {
+  if (altKey && e.code === altKey) {
+    altKey = null;
+    if (paired && dataView() && !modal && !document.hidden) {
+      e.preventDefault();
+      setLayer("alt", !map.alt, true);
+    }
+  }
+  if (moving.delete(e.code) && moving.size === 0) stopMapKeys();
   if (downKeys.delete(e.code)) {
     e.preventDefault();
     send({ type: "key", code: e.code, down: false });
@@ -1011,12 +1849,15 @@ window.addEventListener("blur", release);
 window.addEventListener("pagehide", release);
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    stopDecoder();
     release();
+    map.suspend();
     rendered = 0;
     reflect();
     if (paired) send({ type: "visibility", mode: "hidden" });
   } else if (paired) send({ type: "visibility", mode: "visible" });
   else if (reconnectEnabled && !connecting) connect();
+  else refreshPairing();
 });
 window.addEventListener("orientationchange", () => {
   release();
@@ -1028,8 +1869,10 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 selectMode(mode);
+await refreshPairing();
+setInterval(refreshPairing, 3000);
 if (/^#[0-9a-fA-F]{40}$/.test(location.hash)) {
-  secret = location.hash.slice(1).toUpperCase();
+  secret = codeRequired ? location.hash.slice(1).toUpperCase() : "";
   history.replaceState(null, "", location.pathname);
   connect();
-}
+} else if (!codeRequired && touchOnly() && !document.hidden && !paired) connect();

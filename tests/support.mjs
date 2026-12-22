@@ -11,13 +11,40 @@ export { delay, assert };
 export const folder = resolve("agent", "temp", "browser");
 export const urlHost = process.env.FP_BIND || "127.0.0.1";
 export const executable = process.env.FP_EXE || resolve("dist", "FactoryPad.exe");
-export async function setup(bridge = false) {
+export const script = process.env.FP_PS1;
+const port = process.env.FP_WEB_PORT || "34870";
+export async function setup(bridge = false, preferences = resolve(folder, "defaults")) {
   await mkdir(folder, { recursive: true });
   const { chromium } = createRequire(import.meta.url)(process.env.FP_PLAYWRIGHT || "playwright-core");
   const args = bridge
     ? [resolve("tests/host/bin/Release/net10.0-windows/FactoryPad.Checks.dll"), "--bridge"]
-    : ["--console", "--bind", urlHost, "--port", "34870"];
-  const processHost = spawn(bridge ? "dotnet" : executable, args, {
+    : script
+      ? [
+          "-NoProfile",
+          "-File",
+          resolve(script),
+          "-Console",
+          "-PreferencesDirectory",
+          preferences,
+          "-Address",
+          urlHost,
+          "-Port",
+          port,
+          "-GamePort",
+          process.env.FP_GAME_PORT || "34871",
+        ]
+      : [
+          "--console",
+          "--preferences-directory",
+          preferences,
+          "--bind",
+          urlHost,
+          "--port",
+          port,
+          "--game-port",
+          process.env.FP_GAME_PORT || "34871",
+        ];
+  const processHost = spawn(bridge ? "dotnet" : script ? "powershell.exe" : executable, args, {
     stdio: ["pipe", "pipe", "inherit"],
     windowsHide: true,
   });
@@ -28,7 +55,7 @@ export async function setup(bridge = false) {
     return JSON.parse(s);
   };
   try {
-    const { url, code } = await line();
+    const { url, code, required } = await line();
     const browser = await chromium.launch({ headless: true, args: ["--no-proxy-server"] });
     const fail = [];
     const open = async (touch = true, width = 844, height = 390, locale = "zh-CN") => {
@@ -46,12 +73,20 @@ export async function setup(bridge = false) {
         if (msg.type() === "error" && !msg.text().includes("403")) console.error(msg.text().slice(0, 200));
       });
       page.setDefaultTimeout(6500);
+      if (touch) touchPages.add(page);
       await page.goto(url);
       return page;
     };
     return {
       url,
       code,
+      required,
+      command: async (cmd) => {
+        assert(!bridge);
+        const v = line();
+        processHost.stdin.write(cmd + "\n");
+        return v;
+      },
       open,
       browser,
       probe: async (cmd = "events") => {
@@ -78,10 +113,12 @@ export async function setup(bridge = false) {
     throw e;
   }
 }
+const touchPages = new WeakSet();
 export async function login(page, code, mode) {
   if (mode) await page.locator('[data-mode="' + mode + '"]').click();
   await page.fill("#code", code);
-  await page.click("#join");
+  if (touchPages.has(page)) await page.tap("#join");
+  else await page.click("#join");
 }
 export const shot = (page, name) => page.screenshot({ path: resolve(folder, name + ".png") });
 export async function frame(page, name) {

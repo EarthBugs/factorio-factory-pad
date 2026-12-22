@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
@@ -19,13 +20,6 @@ internal sealed record Network(IPAddress Address, int Prefix, string Label)
         System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh" ? "仅本机" : "Local only");
     public override string ToString() => $"{Label}   ·   {Address}";
 
-    private static bool Private(IPAddress address)
-    {
-        byte[] b = address.GetAddressBytes();
-        return b.Length == 4 && (b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) ||
-                                (b[0] == 192 && b[1] == 168));
-    }
-
     public static List<Network> Available()
     {
         var networks = new List<(Network Net, bool Main)>();
@@ -36,16 +30,17 @@ internal sealed record Network(IPAddress Address, int Prefix, string Label)
             var props = card.GetIPProperties();
             bool main = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork);
             foreach (var ip in props.UnicastAddresses)
-                if (Private(ip.Address)) networks.Add((new(ip.Address, ip.PrefixLength, card.Name), main));
+                if (SubnetExemptions.IsPrivate(ip.Address)) networks.Add((new(ip.Address, ip.PrefixLength, card.Name), main));
         }
         return networks.OrderByDescending(x => x.Main).Select(x => x.Net).Append(Local).ToList();
     }
 
-    public bool Allows(IPAddress? address)
+    public bool Allows(IPAddress? address, SubnetExemptions? extra = null)
     {
         if (address == null) return false;
         if (IPAddress.IsLoopback(address)) return true;
-        if (this == Local || !Private(address) || Prefix < 1) return false;
+        if (this == Local || !SubnetExemptions.IsPrivate(address) || Prefix < 1) return false;
+        if (extra?.Allows(address) == true) return true;
         var a = Address.GetAddressBytes();
         var b = address.GetAddressBytes();
         for (int i = 0; i < Prefix; ++i)
@@ -56,19 +51,58 @@ internal sealed record Network(IPAddress Address, int Prefix, string Label)
 
 internal sealed class Server(Network network, int port, GameLink link) : IAsyncDisposable
 {
-    internal Server(Network network, int port, int gamePort)
-        : this(network, port, new GameLink(gamePort, GameWindow.Find)) { }
+    internal Server(Network network, int port, int gamePort, string? preferencesDirectory = null)
+        : this(network, port, new GameLink(gamePort, GameWindow.Find))
+    {
+        preferences = new Pairing(preferencesDirectory ?? "", gamePort,
+            _ => Game.Window is { } target && Game.Usable(target, false), SetRequired, SetSubnets);
+        Game.AllowBackground = preferences.Background;
+    }
 
     internal readonly GameLink Game = link;
+    private static readonly ConcurrentDictionary<string, WebAsset> assets = new();
     private WebApplication? application;
     private readonly object gate = new();
+    private readonly Pairing? preferences;
+    private volatile SubnetExemptions exemptions = SubnetExemptions.Empty;
+    private volatile bool required = true;
+    internal bool RequireCode => required;
     private readonly Queue<long> failures = new();
     private CancellationTokenSource? owner;
+    private IPAddress? ownerAddress;
     public string? Peer { get; private set; }
     public string Url => $"http://{network.Address}:{port}/";
     public string Code { get; private set; } = NewCode();
     private string token = NewToken();
-    public string QrUrl => Url + "#" + token;
+    public string QrUrl => required ? Url + "#" + token : Url;
+    private void SetRequired(bool value)
+    {
+        lock (gate)
+        {
+            required = value;
+            Revoke();
+        }
+    }
+    private void SetSubnets(SubnetExemptions extra)
+    {
+        lock (gate)
+        {
+            exemptions = extra;
+            if (ownerAddress != null && !network.Allows(ownerAddress, extra)) owner?.Cancel();
+        }
+    }
+    internal void TogglePairing() => preferences?.SetRequired(!required);
+    internal void ToggleBackground()
+    {
+        if (preferences == null) return;
+        preferences.SetBackground(!preferences.Background);
+        Game.AllowBackground = preferences.Background;
+    }
+    internal void ResetPairing()
+    {
+        if (!required && preferences != null) preferences.SetRequired(true);
+        else Revoke();
+    }
     private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(20));
     private static string NewCode() => RandomNumberGenerator.GetInt32(100000000).ToString("D8");
     public void Revoke()
@@ -105,6 +139,7 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         application.Run(Handle);
         await application.StartAsync();
         Game.Start();
+        preferences?.Start();
     }
 
     private async Task Handle(HttpContext context)
@@ -117,10 +152,15 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         res.Headers["X-Content-Type-Options"] = "nosniff";
         res.Headers["Referrer-Policy"] = "no-referrer";
         res.Headers["X-Frame-Options"] = "DENY";
-        res.Headers.ContentSecurityPolicy = "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://" + host;
-        if (!network.Allows(address) || !String.Equals(host, req.Host.Value, StringComparison.OrdinalIgnoreCase) || req.Method != "GET")
+        res.Headers.ContentSecurityPolicy = "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://" + host;
+        if (!network.Allows(address, exemptions) || !String.Equals(host, req.Host.Value, StringComparison.OrdinalIgnoreCase) || req.Method != "GET")
         { res.StatusCode = 403; return; }
 
+        if (req.Path == "/pairing")
+        {
+            await res.WriteAsJsonAsync(new { required }, context.RequestAborted);
+            return;
+        }
         if (req.Path == "/connect")
         {
             if (!context.WebSockets.IsWebSocketRequest || req.Headers.Origin.ToString() != "http://" + host)
@@ -134,6 +174,25 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         {
             "/" => ("index.html", "text/html; charset=utf-8"),
             "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
+            "/stream.js" => ("stream.js", "text/javascript; charset=utf-8"),
+            "/atlas.js" => ("atlas.js", "text/javascript; charset=utf-8"),
+            "/belt-items.js" => ("belt-items.js", "text/javascript; charset=utf-8"),
+            "/icons-logistics.js" => ("icons-logistics.js", "text/javascript; charset=utf-8"),
+            "/icons-factory.js" => ("icons-factory.js", "text/javascript; charset=utf-8"),
+            "/icons-materials.js" => ("icons-materials.js", "text/javascript; charset=utf-8"),
+            "/icons-tools.js" => ("icons-tools.js", "text/javascript; charset=utf-8"),
+            "/station.js" => ("station.js", "text/javascript; charset=utf-8"),
+            "/review.js" => ("review.js", "text/javascript; charset=utf-8"),
+            "/plans.js" => ("plans.js", "text/javascript; charset=utf-8"),
+            "/networks.js" => ("networks.js", "text/javascript; charset=utf-8"),
+            "/overview.js" => ("overview.js", "text/javascript; charset=utf-8"),
+            "/transport.js" => ("transport.js", "text/javascript; charset=utf-8"),
+            "/world.js" => ("world.js", "text/javascript; charset=utf-8"),
+            "/buildings.js" => ("buildings.js", "text/javascript; charset=utf-8"),
+            "/widgets.js" => ("widgets.js", "text/javascript; charset=utf-8"),
+            "/machines.js" => ("machines.js", "text/javascript; charset=utf-8"),
+            "/game-icons.js" => ("game-icons.js", "text/javascript; charset=utf-8"),
+            "/drawers.js" => ("drawers.js", "text/javascript; charset=utf-8"),
             "/locale.js" => ("locale.js", "text/javascript; charset=utf-8"),
             "/gestures.js" => ("gestures.js", "text/javascript; charset=utf-8"),
             "/panel.js" => ("panel.js", "text/javascript; charset=utf-8"),
@@ -141,11 +200,21 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
             "/logo.svg" => ("logo.svg", "image/svg+xml"),
             _ => ("", "")
         };
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Web/" + file.Item1);
-        if (stream == null) { res.StatusCode = 404; return; }
+        if (file.Item1.Length == 0) { res.StatusCode = 404; return; }
+        if (!assets.TryGetValue(file.Item1, out var asset))
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Web/" + file.Item1);
+            if (stream == null) { res.StatusCode = 404; return; }
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            asset = assets.GetOrAdd(file.Item1, new WebAsset(bytes));
+        }
+        var data = asset.Choose(req.Headers.AcceptEncoding.ToString(), out var gzip);
+        res.Headers.Vary = "Accept-Encoding";
+        if (gzip) res.Headers.ContentEncoding = "gzip";
         res.ContentType = file.Item2;
-        res.ContentLength = stream.Length;
-        await stream.CopyToAsync(res.Body, context.RequestAborted);
+        res.ContentLength = data.Length;
+        await res.Body.WriteAsync(data, context.RequestAborted);
     }
 
     private bool Check(string value)
@@ -166,14 +235,15 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         {
             long now = Environment.TickCount64;
             while (failures.TryPeek(out long first) && now - first > 60000) failures.Dequeue();
-            if (failures.Count >= 8 && hello.Secret.Length != token.Length) error = "limit";
-            else if (!Check(hello.Secret))
+            if (!network.Allows(address, exemptions)) error = "access";
+            else if (required && failures.Count >= 8 && hello.Secret.Length != token.Length) error = "limit";
+            else if (required ? !Check(hello.Secret) : hello.Secret.Length != 0)
             {
-                if (failures.Count < 8) failures.Enqueue(now);
+                if (required && failures.Count < 8) failures.Enqueue(now);
                 error = "code";
             }
             else if (owner != null) error = "busy";
-            else { owner = lease; Peer = address.ToString(); }
+            else { owner = lease; ownerAddress = address; Peer = address.ToString(); }
         }
         if (error != null)
         {
@@ -188,12 +258,13 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         }
         finally
         {
-            lock (gate) { owner = null; Peer = null; }
+            lock (gate) { owner = null; ownerAddress = null; Peer = null; }
         }
     }
 
     public async ValueTask DisposeAsync()
     {
+        preferences?.Dispose();
         Revoke();
         if (application is not null)
         {

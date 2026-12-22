@@ -7,7 +7,9 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
+import { inflateSync } from "node:zlib";
 import assert from "node:assert/strict";
+import { checkStation } from "./station.mjs";
 
 const dir = process.env.FP_ENGINE;
 const exe = process.env.FP_GAME;
@@ -40,8 +42,21 @@ const port = 34879;
 const sock = dgram.createSocket("udp4");
 sock.bind(0, "127.0.0.1");
 await once(sock, "listening");
-const args = [...common, "--test-arg", "fp-engine", "--enable-lua-udp", String(port), "--test-ticks", "7500"];
-const game = spawn(exe, args, { windowsHide: true, stdio: "ignore" });
+const args = [
+  ...common,
+  "--test-arg",
+  "fp-engine",
+  "--enable-lua-udp",
+  String(port),
+  "--test-ticks",
+  "14000",
+];
+const game = spawn(exe, args, { windowsHide: true, stdio: "pipe" });
+let diag = "";
+for (const stream of [game.stderr, game.stdout])
+  stream.on("data", (v) => {
+    diag = (diag + v).slice(-2000);
+  });
 const exit = once(game, "exit");
 const nonce = randomBytes(14).toString("hex");
 let seq = 0;
@@ -105,12 +120,22 @@ try {
   s = await check("pick", { id: "iron-plate" });
   assert.equal(s.item, "empty");
   const items = [];
+  let rawBytes = 0,
+    packedBytes = 0;
   for (let page = 0; page < 100;) {
     const { catalog } = await check("catalog", { page });
     if (catalog.waiting) {
       await delay(20);
       continue;
     }
+    const { catalog: packed } = await check("catalog", { page, mode: "packed" });
+    rawBytes += Buffer.byteLength(JSON.stringify(catalog));
+    packedBytes += Buffer.byteLength(JSON.stringify(packed));
+    if (packed.packed) {
+      packed.items = JSON.parse(inflateSync(Buffer.from(packed.packed, "base64")));
+      delete packed.packed;
+    }
+    assert.deepEqual(packed, catalog);
     if (Array.isArray(catalog.items)) items.push(...catalog.items);
     if (catalog.last) {
       assert.equal(items.length, catalog.total);
@@ -119,6 +144,8 @@ try {
     page++;
   }
   assert(items.length >= 80);
+  assert(packedBytes < rawBytes / 2);
+  console.log("PASS old and compact catalogues match", { rawBytes, packedBytes });
   for (const name of ["transport-belt", "rail", "steel-chest", "assembling-machine-2", "stone-brick"]) {
     assert(
       items.some((x) => x.id === name),
@@ -141,6 +168,21 @@ try {
   assert(!s.remote);
   assert((await check("enter")).remote);
   console.log("PASS disposable fixture reset and map re-entry");
+  await checkStation(check);
+  const { checkDraft } = await import("./draft.mjs");
+  const trigger = (key) => () => sock.send("PAD-TEST-" + key + ":" + fixture.seed, port, "127.0.0.1");
+  await checkDraft(check, (id) => trigger(typeof id === "number" ? "SHAPE:" + id : id)());
+  const { checkWorkshop } = await import("./workshop.mjs");
+  await checkWorkshop(
+    check,
+    trigger("WORKSHOP"),
+    trigger("REACH"),
+    resolve(dir, "script-output", "fixture.json"),
+    trigger("FETCH")
+  );
+  sock.send("PAD-TEST-RESET:" + fixture.seed, port, "127.0.0.1");
+  for (let i = 0; i < 24; i++) if (!(await check("ping")).remote) break;
+  await check("enter");
   await check("pick", { id: "iron-chest" });
   const [code] = await exit;
   assert.equal(code, 0);
@@ -148,7 +190,9 @@ try {
   assert(log.includes("FACTORYPAD ENGINE PASS"), log.slice(-900));
   console.log("PASS character stayed still, no ghosts placed by camera gestures");
 } catch (e) {
+  console.error(diag.slice(-900));
   console.error((await readFile(resolve(dir, "factorio-current.log"), "utf8")).slice(-1250));
+  if (game.exitCode === null) game.kill();
   throw e;
 } finally {
   sock.close();

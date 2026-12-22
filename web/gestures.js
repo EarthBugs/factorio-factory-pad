@@ -17,7 +17,7 @@ export class MapGestures {
     this.clock.clearTimeout(this.timer);
     this.timer = null;
   }
-  begin(id, p, remove) {
+  begin(id, p, remove, hold = true) {
     if (this.phase === "blocked" || this.points.has(id) || this.points.size >= 2) return;
     if (this.phase === "hold") return;
     this.points.set(id, p);
@@ -32,10 +32,12 @@ export class MapGestures {
     this.phase = "pending";
     this.anchor = p;
     this.action = remove ? "remove" : "left";
+    if (!hold) return;
     this.feedback("waiting", p, this.delay);
     this.timer = this.clock.setTimeout(() => {
       if (this.phase !== "pending") return;
       this.phase = "hold";
+      if (this.action === "left") this.action = "right";
       this.feedback("hold", this.anchor);
       this.button("down", this.anchor);
     }, this.delay);
@@ -99,13 +101,19 @@ export class MapGestures {
       this.feedback("off");
     }
     this.points.delete(id);
+    if (this.continuous && this.phase === "pinch" && this.points.size === 1) {
+      this.phase = "pan";
+      this.anchor = this.points.values().next().value;
+      this.next();
+      return;
+    }
     // Lifting the final finger after a pinch must never turn into a click.
     this.phase = this.points.size ? "blocked" : "idle";
   }
-  zoom(scale) {
+  zoom(scale, center = { x: 0.5, y: 0.5 }) {
     if (this.phase !== "idle") return;
     this.next();
-    this.anchor = { x: 0.5, y: 0.5 };
+    this.anchor = center;
     this.view(this.anchor, scale);
   }
   abort() {
