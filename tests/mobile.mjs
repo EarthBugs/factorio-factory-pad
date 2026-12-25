@@ -490,7 +490,7 @@ try {
   }
   await tool("menu");
   assert.equal(await page.locator('[data-do="video"]').isVisible(), !script);
-  assert.equal(await page.locator("#switch").isVisible(), false);
+  assert.equal(await page.locator("#switch").isVisible(), true);
   await shot(page, "data-settings");
   assert.equal(binary, 0);
   assert.equal((await fixture()).gui, 0);

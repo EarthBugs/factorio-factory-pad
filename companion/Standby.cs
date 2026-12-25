@@ -15,20 +15,33 @@ namespace FactoryPad.Pocket
         readonly Stopwatch silence=Stopwatch.StartNew();
         readonly JavaScriptSerializer json=new JavaScriptSerializer();
         Target owner;
-        public Standby(int gamePort) {port=gamePort;}
+        readonly string version;
+        readonly string session=Guid.NewGuid().ToString("N");
+        public bool StopRequested {get;private set;}
+        bool accessFailed;
+        public void ReportTemporary(Server host) {Exchange(host,false,true);}
+        public Standby(int gamePort, string helperVersion) {port=gamePort;version=helperVersion;}
         public bool Step(Server host,bool failed)
+        {
+            return Exchange(host,failed,false);
+        }
+        bool Exchange(Server host,bool failed,bool temporary)
         {
             Target game=Target.Find(port);
             if (game==null || !game.SameProcess(owner))
             {
                 owner=game;
                 silence.Restart();
-                if (host!=null || game==null) return false;
+                if ((!temporary && host!=null) || game==null) return false;
             }
             string nonce="FPUI:"+Guid.NewGuid().ToString("N")+":";
+            var pending=host==null ? null : host.Pending;
             var data=new {
+                request=pending==null ? "" : pending.Id, ip=pending==null ? "" : pending.Address,
+                accessFailed=accessFailed,
                 url=host==null ? "" : host.Url, code=host!=null && host.RequireCode ? host.Code : "",
-                peer=host==null ? "" : host.Peer, failed=failed
+                peer=host==null ? "" : host.Peer, failed=failed, version=version,
+                temporary=temporary ? session : ""
             };
             try
             {
@@ -41,6 +54,24 @@ namespace FactoryPad.Pocket
                     link.Send(payload,payload.Length);
                     var source=new IPEndPoint(IPAddress.Loopback,port);
                     string result=Encoding.ASCII.GetString(link.Receive(ref source));
+                    if (pending!=null && (result==nonce+"allow:"+pending.Id || result==nonce+"deny:"+pending.Id))
+                    {
+                        if (!game.SameProcess(Target.Find(port))) return temporary || host!=null;
+                        try {accessFailed=!host.Decide(pending.Id,result==nonce+"allow:"+pending.Id,true);}
+                        catch (Exception ex)
+                        {
+                            if (!(ex is ArgumentException || ex is System.IO.IOException || ex is UnauthorizedAccessException)) throw;
+                            accessFailed=true;
+                        }
+                        return true;
+                    }
+                    if (result==nonce+"0" || result==nonce+"1") accessFailed=false;
+                    if (temporary)
+                    {
+                        // Older mods return 0 even when a manual listener is active.
+                        StopRequested=result==nonce+"stop" && game.SameProcess(Target.Find(port));
+                        return !StopRequested;
+                    }
                     if (result==nonce+"0" || result==nonce+"1")
                     {
                         silence.Restart();

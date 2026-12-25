@@ -108,6 +108,7 @@ try {
   await world(-14.5, -5.5, 430);
   await expand();
   await panes(["main", "network", "reach"]);
+  assert.doesNotMatch(await page.innerText("#station"), /抓取[左右]侧|[左右]侧料道|允许抓取的料道/);
   await page.waitForFunction(
     () => document.querySelector(".collectRow .component span")?.textContent === "铜板"
   );

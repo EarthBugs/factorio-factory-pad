@@ -643,6 +643,8 @@ function mine(g, id, on, clock) {
     rotor(g, -13, 1, 7.5, "#ac9270", on ? clock / 8 : 0);
     return;
   }
+  // The north-facing drill delivers onto the tile above its body.
+  g.rotate(Math.PI);
   const big = id === "big-mining-drill";
   const burner = id === "burner-mining-drill";
   deck(g, big ? 60 : 55, 55, burner ? "#75644f" : "#6d6b5b");

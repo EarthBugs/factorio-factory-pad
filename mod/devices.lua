@@ -96,8 +96,7 @@ local filters={"whitelist","blacklist"}
 -- key, widget, optional choices or numeric bounds
 local options={
   inserter={{"use_filters","switch"},{"inserter_filter_mode","choice",filters},
-    {"inserter_stack_size_override","number",0,255},{"inserter_spoil_priority","choice",{"none","fresh-first","spoiled-first"}},
-    {"pickup_from_left_lane","switch"},{"pickup_from_right_lane","switch"}},
+    {"inserter_stack_size_override","number",0,255},{"inserter_spoil_priority","choice",{"none","fresh-first","spoiled-first"}}},
   splitter={{"splitter_input_priority","choice",priority},{"splitter_output_priority","choice",priority},
     {"splitter_filter","supply"}},
   loader={{"loader_type","choice",{"input","output"}},{"loader_filter_mode","choice",filters},

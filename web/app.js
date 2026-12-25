@@ -3,6 +3,8 @@ import { Plans } from "./plans.js";
 import { Networks } from "./networks.js";
 import { Overview } from "./overview.js";
 import { World } from "./world.js";
+import { Guides } from "./guides.js";
+import { Trains } from "./trains.js";
 import { connectIcons, receiveIcons, barrelColors, paceIcons } from "./game-icons.js";
 import { Deck, PanelDrawer } from "./drawers.js";
 import { MapGestures } from "./gestures.js";
@@ -193,10 +195,7 @@ const touchOnly = () =>
 function deviceOptions() {
   const phone = touchOnly();
   document.documentElement.classList.toggle("withMouse", !phone);
-  $("#login .choice").hidden = phone;
-  $("#switch").hidden = phone && modeTouch();
   $("#keyHelp").hidden = phone;
-  if (phone && !paired && !connecting && !modeTouch()) selectMode("touch");
 }
 function revealDesktop() {
   if (keyboardOrMouse) return;
@@ -434,6 +433,8 @@ const map = new MapView(
   screen,
   send,
   () => {
+    trains.paint();
+    guides.paint();
     review.paint();
     positionFeedback();
     if (review.mode !== "blueprint") drawLens();
@@ -441,8 +442,29 @@ const map = new MapView(
   },
   (code) => notice(problem(code))
 );
+const lodSlider=$("#lodThreshold");
+function applyLodSetting() {
+  $("#lodValue").value=lodSlider.value+"%";
+  map.lod.setThreshold(lodSlider.valueAsNumber);
+}
+try {
+  const saved=Number(localStorage.getItem("factorypad-lod-threshold"));
+  if (saved>=50 && saved<=200) lodSlider.value=String(saved);
+} catch {}
+applyLodSetting();
+lodSlider.oninput=applyLodSetting;
+lodSlider.onchange=()=>{
+  applyLodSetting();
+  try {localStorage.setItem("factorypad-lod-threshold",lodSlider.value);} catch {}
+};
+map.onSlow=()=>notice("地图绘制低于 30 FPS。打开设置，把「地图细节切换时机」向右调，可减轻负担。",6800);
 const rpc = new Requests(send);
 const review = new Review(map, rpc, modalOpen, notice, action);
+const guides = new Guides(map, rpc, notice, action, touchOnly);
+review.guides = guides;
+const trains = new Trains($("#trains"), map, rpc, modalOpen, notice, (p) =>
+  inspector.inspect({type:"world", id:"empty", mode:"left", action:"inspect", x:p.x, y:p.y})
+);
 review.onPreview = drawLens;
 const plans = new Plans(rpc, modalOpen, notice, review);
 review.onSave = (token, source) => plans.open(token, source);
@@ -480,7 +502,7 @@ for (const key of ["alt", "robots"]) {
   try {
     enabled = localStorage.getItem("factorypad-" + key) === "on";
   } catch {}
-  setLayer(key, enabled);
+  setLayer(key, enabled || (key==="robots" && new URLSearchParams(location.search).get("lod")==="1"));
 }
 const drawer = new PanelDrawer(() => modalOpen(""));
 const deck = new Deck(rpc, showQuickPicker, notice, () => {
@@ -497,6 +519,7 @@ const inspector = new Inspector($("#station"), send, modalOpen, notice, {
   network: (pos, tab) => networks.open(pos, tab),
   stock: (fields) => rpc.ask("network", { mode: "slot", ...fields }),
   channel: (fields) => rpc.ask("network", { mode: "attached", ...fields }),
+  train: (id) => trains.open(id),
   open: (token) => {
     pendingNative = token;
     toggleVideo(true);
@@ -521,8 +544,14 @@ function mapCommand(m) {
   }
   if (!map.active || !map.ready || game.gui) return;
   const p = map.world(m.x, m.y);
+  if (trains.aim) {
+    if (m.type === "tap") trains.select(p);
+    return;
+  }
+  if (m.type === "tap" && game.item === "empty" && !review.mode && !networks.target &&
+      (!modal || modal === "station" || modal === "trains") && trains.hit(p)) return;
   if (modal) {
-    if (modal === "station" && m.type === "tap" && game.item === "empty") {
+    if ((modal === "station" || (modal === "trains" && !trains.dialog)) && m.type === "tap" && game.item === "empty") {
       inspector.inspect({ type: "world", id: "empty", mode: "left", action: "inspect", ...p });
     }
     return;
@@ -531,6 +560,7 @@ function mapCommand(m) {
     if (m.type === "tap") networks.tap(p);
     return;
   }
+  if (!review.mode && guides.gesture(m, p, () => send({type:"world",id:game.item,mode:"left",action:"build",...p}))) return;
   if (review.gesture(m)) return;
   if (m.type !== "tap") return;
   const id = game.item,
@@ -665,6 +695,7 @@ function modalOpen(name) {
   if (modal === "plans") plans.close();
   if (modal === "overview") overview.close();
   if (modal === "world") world.close();
+  if (modal === "trains") trains.close();
   if (modal === "catalog") {
     deck.picking = null;
     quickRun++;
@@ -751,9 +782,15 @@ function state(data) {
     if (old?.surface && game?.surface && !(old.tick > game.tick)) world.remember(old.surface);
     review.reset();
     networks.cancel();
+    trains.reset();
+    guides.stop();
+    if (modal === "trains") modalOpen("");
     if (["details", "plans", "station", "net", "overview", "world"].includes(modal)) modalOpen("");
   }
   map.sync(game, dataReady);
+  const live = dataReady && game.remote && !game.gui;
+  guides.sync(game,live);
+  trains.sync(game,live);
   world.sync(dataReady, old?.surface !== game?.surface);
   if (modal === "station" && (!dataReady || game.gui || game.item !== "empty" || !game.remote)) modalOpen("");
   if (!map.active) delete screen.dataset.map;
@@ -842,7 +879,6 @@ function reflect(poll = false) {
   const toggle = $('[data-do="video"]');
   toggle.hidden = !supportsVideo || !modeTouch() || !game?.pocket;
   toggle.textContent = t(video ? "关闭串流，回到简洁模式" : "开启原版画面串流");
-  $("#switch").hidden = touchOnly() && modeTouch();
   $("#panelTools").hidden = !inPanel();
   $("#wires").hidden = !!game?.pocket || !modeTouch() || !ok || needsMap || inPanel() || blocked;
   for (const b of $$("#panelTools button")) b.disabled = !ok;
@@ -1146,8 +1182,8 @@ function renderItems() {
       modalOpen("");
       send({ type: "action", action: "pick", id: it.id });
       notice(
-        t("已选 %s · 轻点放置").replace("%s", () => it.name),
-        1600
+        t(dataView() && game?.pocket >= 3 ? "已选 %s · 点地图选择位置" : "已选 %s · 轻点放置").replace("%s", () => it.name),
+        1100
       );
     };
     catalogButtons.set(it, b);
@@ -1183,6 +1219,8 @@ function retireSocket() {
 function disconnect(message = "") {
   connectIcons(null);
   release();
+  trains.reset();
+  guides.stop();
   map.clear();
   review.reset();
   rpc.reset();
@@ -1290,6 +1328,8 @@ function connect() {
         connectIcons(modeTouch() ? send : null);
         nextMapEntry = 0;
         world.reset();
+        trains.reset();
+        guides.stop();
         tries = 0;
         $("#pair").hidden = true;
         player.hidden = false;
@@ -1379,6 +1419,12 @@ function changeMode() {
   retry = setTimeout(connect, 300);
 }
 async function action(id) {
+  if (id === "trains") {
+    if (dataView() && map.active && !review.mode && game.item === "empty") trains.open();
+    else notice("请先放下手里的工具");
+    return;
+  }
+  if (trains.aim && !["zoomIn","zoomOut","fullscreen"].includes(id)) trains.reset();
   if (id === "alt" || id === "robots") {
     setLayer(id, !map[id], true);
     return;
@@ -1699,7 +1745,8 @@ function moveCamera(now) {
   moveFrame = requestAnimationFrame(moveCamera);
 }
 function escapeSimple() {
-  if (networks.target) networks.cancel();
+  if (trains.aim) trains.back();
+  else if (networks.target) networks.cancel();
   else if (review.mode) review.cancel();
   else if (game?.gui || (game && !dataView())) action("escape");
   else if (game && (game.item !== "empty" || armed)) action("clear");
@@ -1721,6 +1768,11 @@ screen.addEventListener("pointerdown", (e) => {
   if (modeTouch()) {
     if (!game.remote) return;
     const localMouse = dataView() && e.pointerType === "mouse";
+    if (localMouse && e.button===0 && (e.ctrlKey || e.shiftKey) && trains.selected) {
+      const at=point(e);
+      trains.shortcut(map.world(at.x,at.y),e.ctrlKey);
+      return;
+    }
     if (localMouse && e.button === 2 && !modal && gestures.phase === "idle") {
       rightPointer = e.pointerId;
       mapCommand({ type: "down", ...point(e) });
@@ -1734,6 +1786,11 @@ screen.addEventListener("pointerdown", (e) => {
 screen.addEventListener("pointermove", (e) => {
   if (!canPlay()) return;
   if (modeTouch()) {
+    if (dataView() && e.pointerType === "mouse" && !e.buttons && map.camera) {
+      const at=point(e), pos=map.world(at.x,at.y);
+      if (!modal && !review.mode) guides.hover(pos);
+      if (trains.selected && (e.ctrlKey || trains.aim)) trains.hover(pos);
+    }
     if (e.pointerId === rightPointer) mapCommand({ type: "move", ...point(e) });
     else gestures.move(e.pointerId, point(e));
     return;
@@ -1777,6 +1834,12 @@ screen.addEventListener(
 );
 window.addEventListener("keydown", (e) => {
   if (!paired || e.metaKey || document.hidden) return;
+  if (dataView() && !modal && !e.ctrlKey && !e.altKey && !e.repeat &&
+      !e.target.matches?.("input,textarea,select,[contenteditable=true]")) {
+    if (e.code==="KeyR" && (guides.pr || review.mode==="blueprint")) { e.preventDefault(); action("rotate");return; }
+    if (e.code==="Enter" && guides.anchor) {e.preventDefault();void guides.place();return;}
+    if (e.code==="KeyO" && !game.gui && game.item==="empty") {e.preventDefault();action("trains");return;}
+  }
   if (!e.repeat) altKey = null;
   if (
     dataView() &&
@@ -1832,6 +1895,7 @@ window.addEventListener("keydown", (e) => {
   send({ type: "key", code: e.code, down: true });
 });
 window.addEventListener("keyup", (e) => {
+  if (/^Control/.test(e.code)) trains.unhover();
   if (altKey && e.code === altKey) {
     altKey = null;
     if (paired && dataView() && !modal && !document.hidden) {

@@ -11,6 +11,7 @@ internal static class Program
 {
     internal const int WebPort = 34870;
     internal const int GamePort = 34871;
+    internal static readonly string Version = typeof(Program).Assembly.GetName().Version!.ToString(3);
 
     [STAThread]
     private static int Main(string[] args)
@@ -94,7 +95,7 @@ internal sealed class Dashboard : Form
         customIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         if (customIcon != null) Icon = customIcon;
         AddLabel(T("掌上工厂", "FactoryPad"), 24, 15, chinese ? 138 : 188, 46, chinese ? 21 : 20, Color.White, true);
-        AddLabel(T("FACTORYPAD  /  0.2.0", "v0.2.0"), chinese ? 166 : 215, 25, 169, 28, 10, Amber, true);
+        AddLabel(T("FACTORYPAD  /  " + Program.Version, "v" + Program.Version), chinese ? 166 : 215, 25, 169, 28, 10, Amber, true);
         AddLabel(T("局域网   ·   单人模式", "LAN   ·   Single player"), 370, 23, 185, 30, 10, Muted, false, ContentAlignment.MiddleRight);
         AddButton(T("关于", "About"), 572, 18, 69, 40, false).Click += (_, _) => About();
         var qrBack = new Panel { BackColor = Color.White, Bounds = new Rectangle(26, 82, 222, 222) };
@@ -279,7 +280,7 @@ internal sealed class Dashboard : Form
     private void About()
     {
         var assembly = Assembly.GetExecutingAssembly();
-        var lines = new List<string>{ "FactoryPad 0.2.0 · EarthBugs",
+        var lines = new List<string>{ "FactoryPad " + Program.Version + " · EarthBugs",
             "https://github.com/EarthBugs/factorio-factory-pad",
             "An independent project. Not affiliated with Wube Software." };
         foreach (string name in assembly.GetManifestResourceNames().Where(s => s.StartsWith("Licenses/")).Order())

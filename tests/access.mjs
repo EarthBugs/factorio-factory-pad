@@ -39,7 +39,10 @@ try {
     "/widgets.js",
     "/machines.js",
     "/game-icons.js",
+    "/lod.js",
     "/review.js",
+    "/guides.js",
+    "/trains.js",
     "/plans.js",
     "/drawers.js",
     "/networks.js",
@@ -93,6 +96,9 @@ try {
   await english.close();
   console.log("PASS English and Chinese language switch");
   const phone = await open(true, 390, 844);
+  await phone.tap("#login [data-mode=desktop]");
+  assert.equal(await phone.locator("#login [data-mode=desktop]").getAttribute("aria-pressed"), "true");
+  await phone.tap("#login [data-mode=touch]");
   assert.equal(await phone.locator("[data-mode=touch]").evaluate((el) => el.classList.contains("on")), true);
   await shot(phone, "pair-portrait");
   await login(phone, code === "00000000" ? "11111111" : "00000000");
@@ -101,6 +107,19 @@ try {
   console.log("PASS invalid pairing blocked");
   await login(phone, code);
   await phone.waitForSelector("#player");
+  for (const target of ["#player:not(.touch)", "#player.touch"]) {
+    const welcome = phone.waitForEvent("websocket").then((socket) =>
+      socket.waitForEvent("framereceived", {
+        predicate: ({ payload }) => typeof payload === "string" && JSON.parse(payload).type === "welcome",
+        timeout: 6500
+      })
+    );
+    await phone.tap('[data-do="menu"]');
+    await phone.tap("#switch");
+    await welcome;
+    await phone.waitForSelector(target);
+  }
+  console.log("PASS touch-only browser switched from Simple to Stream and back");
   const guest = await open(false, 1280, 720);
   await guest.waitForSelector('#login [data-mode="touch"][aria-pressed="true"]');
   assert(await guest.locator('#login [data-mode="desktop"]').isVisible());

@@ -2,9 +2,10 @@ import { logisticsIcon } from "./icons-logistics.js";
 import { factoryIcon } from "./icons-factory.js";
 import { materialsIcon } from "./icons-materials.js";
 import { toolsIcon } from "./icons-tools.js";
-import { drawTransport, drawSignal, transportLayer, wireAnchor, drawBeltCover } from "./transport.js";
+import { drawTransport, drawSignal, transportLayer, wireAnchor, drawBeltCover, drawPorts } from "./transport.js";
 import { drawBuilding } from "./buildings.js";
-import { localIcon } from "./game-icons.js";
+import { localIcon, entityPose } from "./game-icons.js";
+import { lod } from "./lod.js";
 import { BeltItems } from "./belt-items.js";
 // The mobile map consumes chunk coordinates, RGB565 survey colours and entity
 // records. This renderer never reads or decodes a captured game window.
@@ -191,7 +192,9 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
   const aspect = dir % 8 === 4;
   const W = Math.max(10, (aspect ? h : w) * 32),
     H = Math.max(10, (aspect ? w : h) * 32);
+  const pose = !icon && pr[4]?.still && entityPose(id,dir,flags,kind,meta,g,w*h);
   if (
+    !pose &&
     !ghost &&
     !kind.includes("rail") &&
     !kind.includes("belt") &&
@@ -205,7 +208,44 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
   }
   g.save();
   if (ghost) g.globalAlpha = 0.62;
-  if (drawTransport(g, pr, dir, flags, clock, shade, meta)) {
+  if (pose) {
+    if (pose.icon) {
+      const edge = Math.max(28, Math.min(w,h) * 28);
+      g.drawImage(pose.image,-edge/2,-edge/2,edge,edge);
+    } else g.drawImage(pose.image,pose.x,pose.y,pose.w,pose.h);
+    if (kind==="roboport") {
+      const rotor=entityPose(id,1,flags|4,"part",meta);
+      if (rotor?.dir===1 && !rotor.icon)
+        g.drawImage(rotor.image,rotor.x,rotor.y,rotor.w,rotor.h);
+    }
+    if (kind==="rail-signal" || kind==="rail-chain-signal")
+      drawSignal(g,meta?.signal,kind==="rail-chain-signal",true,4);
+    if (kind === "inserter") {
+      // Articulated parts share the platform's LOD but follow the real hand,
+      // including modded pickup distances. The platform stays at tile centre.
+      const base=entityPose(id,1,0,"part"), open=entityPose(id,2,0,"part");
+      const closed=meta?.held && entityPose(id,3,0,"part");
+      const hand=closed?.dir===3 ? closed : open;
+      if (base?.dir===1 && (hand?.dir===2 || hand?.dir===3)) {
+        const [dx,dy]=meta?.arm || [Math.sin(dir*Math.PI/8)*52,-Math.cos(dir*Math.PI/8)*52];
+        const reach=Math.max(10,Math.min(330,Math.hypot(dx,dy)*.5));
+        const angle=Math.atan2(dx,-dy);
+        g.rotate(angle);
+        const joint=reach*.52;
+        g.drawImage(base.image,-base.w/2,-joint-2,base.w,joint+5);
+        // The wrist extends, but the claw and its cargo keep their size.
+        const cut=Math.max(1,Math.floor(hand.image.height*.29)),tip=Math.min(hand.w*.55,reach*.6+3);
+        g.drawImage(hand.image,0,cut,hand.image.width,hand.image.height-cut,
+          -hand.w/2,-reach+tip/2-1,hand.w,reach-joint-tip/2+3);
+        g.drawImage(hand.image,0,0,hand.image.width,cut,-hand.w/2,-reach-tip/2,hand.w,tip);
+        if (meta?.held) {
+          g.translate(0,-reach);
+          g.rotate(-angle);
+          g.drawImage(sharedIcon(meta.held,"item"),-6,-6,12,12);
+        }
+      }
+    }
+  } else if (drawTransport(g, pr, dir, flags, clock, shade, meta)) {
     // Directional geometry is shared with previews and the build picker.
   } else if (!icon && drawBuilding(g, pr, dir, flags, clock)) {
     // Map buildings keep their world footprint, including in a blueprint preview.
@@ -355,9 +395,14 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
   }
   g.restore();
   if (ghost) {
-    part(g, -W / 2, -H / 2, W, H, "#49bdee5e", "#8beaff", 1.4);
+    g.save();
+    const car = (kind === "locomotive" || kind.endsWith("-wagon")) && meta?.angle != null;
+    if (car) g.rotate(meta.angle * Math.PI * 2);
+    const width = car ? w * 32 : W, height = car ? h * 32 : H;
+    part(g, -width / 2, -height / 2, width, height, "#49bdee5e", "#8beaff", 1.4);
     g.fillStyle = "#b1ebff88";
-    for (let y = -H / 2 + 2; y < H / 2; y += 5) g.fillRect(-W / 2, y, W, 1);
+    for (let y = -height / 2 + 2; y < height / 2; y += 5) g.fillRect(-width / 2, y, width, 1);
+    g.restore();
   }
   if (flags & 2) {
     g.beginPath();
@@ -392,6 +437,14 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
 }
 
 const altIcons = new Map();
+function sharedIcon(id,kind) {
+  const key=kind+"/"+id;
+  if (!altIcons.has(key)) {
+    if (altIcons.size>=384) altIcons.delete(altIcons.keys().next().value);
+    altIcons.set(key,art(id,kind));
+  }
+  return altIcons.get(key);
+}
 function drawAlt(g, pr, x, y, px, rows) {
   if (!rows?.length) return;
   const cols = rows.length > 1 ? 2 : 1,
@@ -407,15 +460,10 @@ function drawAlt(g, pr, x, y, px, rows) {
   g.fillStyle = "#131615c6";
   g.fillRect(-1, -1, w + 2, h + 2);
   for (let n = 0; n < rows.length; ++n) {
-    const [id, kind, amount] = rows[n],
-      key = kind + "/" + id;
-    if (!altIcons.has(key)) {
-      if (altIcons.size >= 384) altIcons.delete(altIcons.keys().next().value);
-      altIcons.set(key, art(id, kind));
-    }
+    const [id, kind, amount] = rows[n];
     const left = (n % cols) * side,
       top = Math.floor(n / cols) * side;
-    g.drawImage(altIcons.get(key), left, top, side, side);
+    g.drawImage(sharedIcon(id,kind), left, top, side, side);
     if (amount > 1 && side >= 18) {
       const text =
         amount >= 1000000
@@ -529,8 +577,8 @@ function geometryKey(meta) {
   // Alt icons are a separate layer. Changing a count in a chest must not
   // rebuild the chest itself, or evict every other cached building.
   if (!meta) return "";
-  if (!meta.alt) return JSON.stringify(meta);
-  const { alt, ...geometry } = meta;
+  if (!meta.alt && !meta.io && !meta.cover) return JSON.stringify(meta);
+  const { alt, io, mirror, cover, drill, ...geometry } = meta;
   return Object.keys(geometry).length ? JSON.stringify(geometry) : "";
 }
 class MapSprites {
@@ -603,6 +651,7 @@ class MapSprites {
 }
 
 function objectRadius(pr, meta) {
+  if (pr[4]?.still) return 0;
   const kind = pr[1];
   if (kind.includes("wagon") || kind === "locomotive" || (kind.includes("rail") && !kind.endsWith("signal")))
     return 0;
@@ -638,7 +687,7 @@ function mapEntries(tile) {
       radius: objectRadius(pr, meta),
       count: 1,
     };
-    if (pr[1] === "transport-belt" && !(flags & ~4) && !meta && pr[2] === 1 && pr[3] === 1) {
+    if (!pr[4]?.still && pr[1] === "transport-belt" && !(flags & ~4) && !meta && pr[2] === 1 && pr[3] === 1) {
       entry.radius = 16;
       straight.push(entry);
     } else entries.push(entry);
@@ -661,6 +710,162 @@ function mapEntries(tile) {
   return (tile.entries = entries);
 }
 
+// Position updates travel separately from terrain, belts and static buildings.
+class Swarm {
+  seq = 1900000000;
+  constructor(map) { this.map = map; this.stop(); }
+  stop() {
+    clearTimeout(this.timer);
+    clearTimeout(this.tween);
+    this.due = this.time = 0;
+    this.tween = 0;
+    this.flight = null;
+    this.rows = [];
+    this.arms = new Map();
+    this.ports = new Map();
+    this.bots = [];
+    this.liveBots = false;
+  }
+  schedule(ms) {
+    const due = performance.now() + ms;
+    if (this.due && this.due <= due) return;
+    this.due = due;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.ask(), ms);
+  }
+  ask() {
+    this.due = 0;
+    const m=this.map;
+    if (!m.active || !m.camera || document.hidden) return;
+    if (this.flight && performance.now()-this.flight.time<1500) return;
+    const a=m.world(0,0), b=m.world(1,1);
+    this.seq=this.seq>=1999999999?1900000001:this.seq+1;
+    this.flight={seq:this.seq,time:performance.now(),surface:m.scene.surface};
+    m.send({ type:"atlas",mode:"units",page:0,gesture:this.seq,steps:m.near ? (m.robots?3:2) : 0,
+      ax:Math.max(-999999,a.x-2),ay:Math.max(-999999,a.y-2),
+      x:Math.min(999999,b.x+2),y:Math.min(999999,b.y+2) });
+    this.schedule(1600);
+  }
+  async accept(packet) {
+    const job=this.flight,m=this.map,d=packet.data;
+    if (!job || job.seq!==packet.seq) return;
+    let rows=[];
+    try {
+      if (d && d.surface===job.surface && d.seq===job.seq)
+        rows=d.packed ? await unpackJSON(d.packed) : list(d.units);
+    } catch { rows=[]; }
+    if (job!==this.flight || !m.active || job.surface!==m.scene.surface) return;
+    this.flight=null;
+    this.due=0;
+    if (!d || d.surface!==job.surface || d.seq!==job.seq) return this.schedule(400);
+    const previous=new Map(this.rows.map(r=>[r.id,r]));
+    const now=performance.now();
+    this.period=Math.min(260,Math.max(55,now-(this.time||now)));
+    this.time=now;
+    this.moving=false;
+    this.rows=rows.map(([type,id,a,b])=>{
+      const name=d.types[type-1], x=a/64, y=b/64, old=id && previous.get(id);
+      const follow=old && old.name===name && Math.hypot(old.x-x,old.y-y)<6;
+      if (follow && (old.x!==x || old.y!==y)) this.moving=true;
+      return {name,id,x,y,dx:follow?old.x-x:0,dy:follow?old.y-y:0};
+    });
+    const last=this.arms;
+    const ports=this.ports;
+    this.ports=new Map();
+    if (m.near) for (const [x,y,count] of list(d.ports)) {
+      const key=x+","+y,old=ports.get(key);
+      const changed=old && old.count!==count;
+      const opened=changed ? now-Math.round(this.hatch(x,y,ports,now)*265) : old?.opened;
+      this.ports.set(key,{count,opened});
+      if (changed) this.moving=true;
+    }
+    this.arms=new Map();
+    if (m.near) for (const [x,y,dx,dy,held] of list(d.arms)) {
+      const key=x+","+y, old=last.get(key);
+      const length=Math.hypot(dx,dy), angle=Math.atan2(dy,dx);
+      const delta=old ? old.angle-angle : 0;
+      const turn=Math.atan2(Math.sin(delta),Math.cos(delta));
+      const stretch=old ? old.length-length : 0;
+      if (!old || stretch || turn || old.held!==held) this.moving=true;
+      this.arms.set(key,{angle,length,turn,stretch,held,wasHeld:old?.held});
+    }
+    const bots=new Map(this.bots.map(r=>[r.id,r]));
+    const live=m.near && m.robots && d.robots!=null;
+    this.bots=live ? list(d.robots).map(([name,id,a,b,face,build,still])=>{
+      const x=a/64,y=b/64,old=id && bots.get(id);
+      const follow=old && old.name===name && Math.hypot(old.x-x,old.y-y)<6;
+      if (follow && (old.x!==x || old.y!==y)) this.moving=true;
+      return {id,name,x,y,dx:follow?old.x-x:0,dy:follow?old.y-y:0,face,
+        pr:[name,build?"construction-robot":"logistic-robot",1,1,still?{still:true}:null]};
+    }) : [];
+    if (this.moving || this.settling || previous.size!==this.rows.length || last.size!==this.arms.size ||
+        bots.size!==this.bots.length || live!==this.liveBots ||
+        this.rows.some(r=>previous.get(r.id)?.name!==r.name) ||
+        this.bots.some(r=>bots.get(r.id)?.face!==r.face)) m.invalidate();
+    this.liveBots=live;
+    this.settling=this.moving;
+    const busy=rows.length+this.bots.length+this.arms.size;
+    this.schedule(!busy ? (this.ports.size ? 180 : 640) : !m.near ? 400 : busy>180 || m.camera.px<18 || m.lod.blocked>now ? 240 :
+      this.moving || this.bots.length ? 75 : 175);
+  }
+  hatch(x,y,ports=this.ports,time=lod.time) {
+    const opened=ports.get(x+","+y)?.opened;
+    if (opened==null) return 0;
+    const elapsed=time-opened;
+    if (elapsed>=780) return 0;
+    return Math.max(0,Math.min(1,elapsed/265,(780-elapsed)/265));
+  }
+  blend() {
+    // No intermediate paints at far zoom or under pressure. In that case
+    // show the newest position immediately instead of stalling one behind.
+    if (this.map.camera.px<18 || this.rows.length>350 || lod.blocked>lod.time) return 0;
+    return Math.min(1,Math.max(0,1-(lod.time-this.time)/this.period));
+  }
+  // Interpolate reach and the shortest angular arc independently. A straight
+  // line between hand positions would pull the claw through the pivot.
+  armAt(x,y) {
+    const a=this.arms.get(Math.round(x*64)+","+Math.round(y*64));
+    if (!a || lod.time-this.time>1500) return;
+    const k=this.blend();
+    const length=a.length+a.stretch*k,angle=a.angle+a.turn*k;
+    return {arm:[length*Math.cos(angle),length*Math.sin(angle)],held:k>.5 ? a.wasHeld : a.held};
+  }
+  draw(g,u,v,px) {
+    if (!this.rows.length && !this.bots.length && !this.arms.size) return;
+    const k=this.blend();
+    if (this.map.robots && this.map.near) for (const r of this.bots) {
+      const x=u+(r.x+k*r.dx)*px,y=v+(r.y+k*r.dy)*px;
+      if (x<-px || y<-px || x>this.map.width+px || y>this.map.height+px) continue;
+      g.save();
+      g.translate(x,y);
+      g.scale(px/32,px/32);
+      object(g,r.pr,r.face,0,0,{angle:r.face/16});
+      g.restore();
+    }
+    const radius=Math.max(4,Math.min(42,px*.45));
+    for (const r of this.rows) {
+      const x=u+(r.x+k*r.dx)*px,y=v+(r.y+k*r.dy)*px;
+      if (x < -radius || y < -radius || x>this.map.width+radius || y>this.map.height+radius) continue;
+      g.beginPath();
+      g.arc(x,y,radius,0,Math.PI*2);
+      g.fillStyle="#5e1c18";
+      g.fill();
+      g.lineWidth=Math.min(2,radius*.22);
+      g.strokeStyle="#ff6650";
+      g.stroke();
+      const pose=entityPose(r.name);
+      if (pose) g.drawImage(pose.image,x-radius*.84,y-radius*.84,radius*1.68,radius*1.68);
+    }
+    // A patrol should not make a still factory repaint at the screen's full refresh rate.
+    if (this.moving && k>0 && !this.tween) {
+      this.tween=setTimeout(()=>{
+        this.tween=0;
+        if (this.map.active) this.map.invalidate();
+      },lod.speed>=3 ? 25 : 55);
+    }
+  }
+}
+
 export class MapView {
   constructor(canvas, send, onPaint, error) {
     this.canvas = canvas;
@@ -671,6 +876,8 @@ export class MapView {
     this.tiles = new Map();
     this.charts = new Map();
     this.belts = new BeltItems(this, art, bytes);
+    this.swarm = new Swarm(this);
+    this.lod = lod;
     this.rate = 0;
     this.seq = 0;
     this.timer = null;
@@ -678,13 +885,16 @@ export class MapView {
     this.clear();
   }
   clear() {
+    if (lod.map===this) lod.stop();
     altIcons.clear();
+    this.swarm.stop();
     this.belts.reset();
     this.seq++;
     this.tiles.clear();
     this.charts.clear();
     this.sprites = new MapSprites();
     this.scene = null;
+    this.wireReach=0;
     this.player = null;
     this.active = false;
     this.ready = false;
@@ -702,6 +912,8 @@ export class MapView {
     clearTimeout(this.rest);
   }
   suspend() {
+    lod.stop();
+    this.swarm.stop();
     this.belts.reset();
     clearTimeout(this.timer);
     clearInterval(this.animation);
@@ -719,6 +931,11 @@ export class MapView {
     }
     if (s.surface !== this.scene?.surface || this.scene?.tick > s.tick) this.clear();
     const changed = !this.active;
+    const itemChanged = this.held !== s.item;
+    if (itemChanged) {
+      this.wireReach = 0;
+      this.held = s.item;
+    }
     this.active = true;
     this.scene = s;
     if (!this.camera)
@@ -733,10 +950,10 @@ export class MapView {
         if (this.ready && this.active && this.near && this.motion) this.invalidate();
       }, 150);
     if (changed) {
+      this.swarm.schedule(80);
       this.draw();
       this.refresh(true, 8);
-    } else if (s.item !== this.held) {
-      this.held = s.item;
+    } else if (itemChanged) {
       this.invalidate();
     }
   }
@@ -841,10 +1058,12 @@ export class MapView {
     );
   }
   moved() {
+    lod.move();
     const c = this.camera;
     c.x = Math.max(-999300, Math.min(999300, c.x));
     c.y = Math.max(-999300, Math.min(999300, c.y));
     this.belts.change();
+    if (!this.swarm.flight) this.swarm.schedule(85);
     this.invalidate();
     const t = performance.now();
     const covered = this.coversCamera();
@@ -860,7 +1079,8 @@ export class MapView {
   }
   invalidate() {
     if (!this.paintFrame)
-      this.paintFrame = requestAnimationFrame(() => {
+      this.paintFrame = requestAnimationFrame(stamp => {
+        this.paintStamp = stamp;
         this.paintFrame = 0;
         this.draw();
       });
@@ -869,7 +1089,7 @@ export class MapView {
     if (!this.active) return;
     this.receiving = false;
     clearTimeout(this.timer);
-    this.seq = (this.seq + 1) % 2000000000;
+    this.seq = (this.seq + 1) % 1900000000;
     this.full = full;
     this.timer = setTimeout(() => this.ask(0), wait);
   }
@@ -885,7 +1105,7 @@ export class MapView {
     if (page === 0) {
       // Give the map a gutter so panning does not immediately expose tiles
       // that are still in flight. Include centres of large off-screen entities.
-      const gutter = this.near ? Math.max(12, Math.min(32, 340 / this.camera.px)) : 32;
+      const gutter = this.near ? Math.max(12, Math.min(32, 340 / this.camera.px), Math.min(this.wireReach || 0, 64)) : 32;
       const a = this.world(0, 0),
         b = this.world(1, 1);
       this.layer = this.near;
@@ -915,7 +1135,7 @@ export class MapView {
       gesture: this.seq,
       page,
       down: !!this.alt,
-      steps: this.robots ? 1 : 0,
+      steps: this.robots && !this.swarm.liveBots ? 1 : 0,
       ...this.stamp,
     });
     clearTimeout(this.timer);
@@ -923,6 +1143,7 @@ export class MapView {
   }
   async accept(packet) {
     if (packet.seq >= 2000000000) return this.belts.accept(packet);
+    if (packet.seq >= 1900000000) return this.swarm.accept(packet);
     if (!this.active || this.seq !== packet.seq) return;
     const data = packet.data;
     if (!data || data.restart) {
@@ -988,8 +1209,8 @@ export class MapView {
       }
       let repaint =
         !this.ready ||
-        !data.page ||
-        (!this.near && (this.player?.[0] !== data.player?.[0] || this.player?.[1] !== data.player?.[1]));
+        (data.last && !lod.ready) ||
+        this.player?.[0] !== data.player?.[0] || this.player?.[1] !== data.player?.[1];
       this.player = data.player;
       for (const c of chunks) {
         const k = key(c.x, c.y);
@@ -1022,8 +1243,18 @@ export class MapView {
       console.warn("Map data: " + e.message);
     }
   }
+  // Resource tiles are already in the visible map. Moving a mining blueprint
+  // must not issue a separate game request for every drill.
+  portsAt(x,y,ports,spec) {
+    if (!spec?.needsOre) return ports;
+    const radius=spec.mine;
+    for(const [u,v,category] of this.fluidOre)
+      if(Math.abs(x-u)<=radius && Math.abs(y-v)<=radius && spec.needsOre[category])return ports;
+    return ports.slice(0,1);
+  }
   draw() {
     if (!this.active) return;
+    lod.begin(this);
     const s = this.scene,
       c = this.canvas,
       g = this.g;
@@ -1038,6 +1269,11 @@ export class MapView {
     const all = [],
       wires = [],
       signals = [];
+    this.coverage = [];
+    this.fluidOre = [];
+    this.copper = [];
+    this.planRails = [];
+    this.traffic = [];
     const near = this.near;
     this.motion = false;
     const dim = 32 * px;
@@ -1058,15 +1294,32 @@ export class MapView {
         }
         if (!tile.live) {
           for (const mark of list(tile.marks)) {
+            if (mark[2] === "pole") {
+              if (s.item !== "empty")
+                this.coverage.push([[mark[3], "electric-pole", mark[4], mark[4], mark[5]],tx*32+mark[0]/64,ty*32+mark[1]/64,0]);
+              continue;
+            }
+            if (mark[2] === "train" || mark[2] === "stop") {
+              this.traffic.push({x:tx*32+mark[0]/64,y:ty*32+mark[1]/64,kind:mark[2],id:mark[3],angle:mark[4]});
+              continue;
+            }
             signals.push([x + (mark[0] * px) / 64, y + (mark[1] * px) / 64, mark[2], mark[3]]);
           }
           continue;
         }
         for (const e of mapEntries(tile)) {
           const { pr, dir, flags, meta, layer, radius, count } = e;
+          if(this.alt && pr[1]==="resource" && pr[4])this.fluidOre.push([tx*32+e.x,ty*32+e.y,pr[4]]);
+          if (s.item === "blueprint" && !(flags & 2) && !(dir % 4) &&
+              (pr[1] === "straight-rail" || pr[1] === "legacy-straight-rail"))
+            this.planRails.push({x:tx*32+e.x,y:ty*32+e.y,dir});
+          if (meta?.cover && !(flags & 2) && s.item !== "empty")
+            this.coverage.push([[...pr.slice(0,4), meta.cover],tx*32+e.x,ty*32+e.y,dir]);
+          if (meta?.train || (pr[1] === "train-stop" && !(flags&1)))
+            this.traffic.push({x:tx*32+e.x,y:ty*32+e.y,kind:meta?.train?pr[1]:"stop",id:meta?.train,angle:meta?.angle});
           const xx = x + e.x * px,
             yy = y + e.y * px;
-          if (!this.robots && (pr[1] === "construction-robot" || pr[1] === "logistic-robot")) continue;
+          if ((!this.robots || this.swarm.liveBots) && (pr[1] === "construction-robot" || pr[1] === "logistic-robot")) continue;
           // Long inserters, wagons and ramps can reach in from well outside
           // the canvas. Keep their full extent even on the vector path.
           const extra = radius
@@ -1079,7 +1332,11 @@ export class MapView {
             signals.push([xx, yy, meta?.signal, pr[1] === "rail-chain-signal"]);
             continue;
           }
-          all.push([pr, xx, yy, dir, flags, meta, layer, radius, count]);
+          const arm=near && pr[1]==="inserter" && !(flags&1) && this.swarm.armAt(tx*32+e.x,ty*32+e.y);
+          const hatch=near && pr[1]==="roboport" && !(flags&1) &&
+            this.swarm.hatch(Math.round((tx*32+e.x)*64),Math.round((ty*32+e.y)*64));
+          const state=arm ? {...meta,...arm} : hatch ? {...meta,hatch} : meta;
+          all.push([pr, xx, yy, dir, flags, state, layer, arm?0:radius, count]);
         }
         wires.push(...list(tile.wires));
       }
@@ -1096,7 +1353,7 @@ export class MapView {
       // Draw the metal lids over the items at a tunnel or splitter mouth.
       for (const [pr, x, y, dir, flags, meta, layer] of all) {
         if (layer >= 0) break;
-        if (layer !== -1 || pr[1] === "transport-belt" || flags & 1) continue;
+        if (layer !== -1 || pr[4]?.still || pr[1] === "transport-belt" || flags & 1) continue;
         g.save();
         g.translate(x, y);
         g.scale(px / 32, px / 32);
@@ -1111,7 +1368,7 @@ export class MapView {
         cargo = false;
       }
       const [pr, x, y, dir, flags, meta, , radius, row] = all[i];
-      if (/belt|loader|splitter/.test(pr[1]) || flags & 4) this.motion = true;
+      if (!pr[4]?.still && (/belt|loader|splitter/.test(pr[1]) || flags & 4)) this.motion = true;
       // A pinch commonly crosses the 2x boundary. Keep long straight belts
       // at native resolution a little farther in, within the same pixel cap.
       const scale = spriteScale || (row > 1 && pixelSize <= 128 ? Math.ceil(pixelSize / 32) : 0);
@@ -1152,7 +1409,8 @@ export class MapView {
       g.restore();
     }
     if (cargo) contents();
-    for (const [sx, sy, ex, ey, col, start, end] of wires) {
+    for (const [sx, sy, ex, ey, col, start, end, planned] of wires) {
+      if(col===3 && this.wireReach) this.copper.push([sx,sy,ex,ey]);
       const [a, b] = wireAnchor(start, col),
         [d, e] = wireAnchor(end, col),
         x = u + (sx + a) * px,
@@ -1169,15 +1427,19 @@ export class MapView {
       g.beginPath();
       g.moveTo(x, y);
       g.quadraticCurveTo((x + X) / 2, (y + Y) / 2 + px * (col === 1 ? 0.4 : col === 2 ? 0.65 : 0.95), X, Y);
+      if (planned) g.setLineDash([4,3]);
       g.lineWidth = col === 3 ? 2.7 : 3.6;
       g.strokeStyle = "#151714ab";
       g.stroke();
       g.lineWidth = col === 3 ? 1.35 : 2;
       g.strokeStyle = col === 1 ? "#f05a42" : col === 2 ? "#75d360" : "#e59a54";
       g.stroke();
+      if (planned) g.setLineDash([]);
     }
     if (near && this.alt) {
       for (const [pr, x, y, , , meta] of all) if (meta?.alt) drawAlt(g, pr, x, y, px, meta.alt);
+      for (const [, x, y, dir, , meta] of all)
+        if (meta?.io) drawPorts(g,x,y,px,dir,this.portsAt((x-u)/px,(y-v)/px,meta.io,meta.drill),meta.mirror);
     }
     for (const [x, y, state, chain] of signals) {
       g.save();
@@ -1185,6 +1447,7 @@ export class MapView {
       drawSignal(g, state, !!chain, true, Math.min(5.5, Math.max(2.2, px * 0.85)));
       g.restore();
     }
+    this.swarm.draw(g,u,v,px);
     if (this.player && !near) {
       const x = u + this.player[0] * px,
         y = v + this.player[1] * px;
@@ -1208,5 +1471,7 @@ export class MapView {
     c.dataset.eye = [this.camera.x, this.camera.y, px].join(",");
     c.dataset.layer = near ? "detail" : "chart";
     if (this.ready) this.onPaint();
+    lod.end(this.paintStamp);
+    this.paintStamp = 0;
   }
 }

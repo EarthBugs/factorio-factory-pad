@@ -6,7 +6,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>掌上工厂 · FactoryPad</Product>
     <Authors>EarthBugs</Authors>
     <ApplicationIcon>FactoryPad.ico</ApplicationIcon>
@@ -27,6 +27,8 @@
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <EmbeddedResource Include="../web/*.*" LogicalName="Web/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../LICENSE" LogicalName="Licenses/FactoryPad.txt" />
+    <Content Include="obj/webp/webp.dll" Link="FactoryPad-webp.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Always" ExcludeFromSingleFile="true" />
+    <EmbeddedResource Include="libwebp-LICENSE.txt" LogicalName="Licenses/libwebp.txt" />
     <EmbeddedResource Include="$(NuGetPackageRoot)/qrcoder/1.10.0/LICENSE.txt" LogicalName="Licenses/QRCoder.txt" />
     <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)/LICENSE.TXT" LogicalName="Licenses/DotNet.txt" />
     <EmbeddedResource Condition="'$(SelfContained)' == 'true'" Include="$(NuGetPackageRoot)/microsoft.netcore.app.runtime.win-x64/$(RuntimeFrameworkVersion)/THIRD-PARTY-NOTICES.TXT" LogicalName="Licenses/DotNet-Notices.txt" />

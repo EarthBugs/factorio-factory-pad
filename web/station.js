@@ -8,6 +8,7 @@ import {
   powerPanel,
   radioOptions,
   requestsPanel,
+  slotState,
   wireInfo,
 } from "./machines.js";
 import { art } from "./atlas.js";
@@ -906,6 +907,9 @@ export class Inspector {
         arm ? "armControls" : d.kind === "logistic-container" ? "chestContents" : ""
       );
       primary.append(status);
+      const trainId=d.trainId || d.stoppedTrain;
+      if (trainId && this.native.train)
+        primary.append(btn(tr("列车时刻表","Train schedule")+"  #"+trainId,()=>this.native.train(trainId),"accent","train"));
       const isCrafter = (d.recipe || d.editable) && boxes.length;
       const inventories = isCrafter ? make("items", "productionSlots") : primary;
       const separateTrash = d.logistics && boxes.some((x) => x.role === "trash");
@@ -1071,7 +1075,7 @@ export class Inspector {
         row
       );
       for (let i = 1; i <= inv.size; i++) {
-        const it = inv.slots?.[i];
+        const it = inv.slots?.[i], hint = inv.hints?.[i];
         const b = btn(
           "",
           () => {
@@ -1082,13 +1086,19 @@ export class Inspector {
           "slot"
         );
         b.dataset.slot = inv.role + "-" + i;
-        const name = label(inv.role) + " " + i + " " + (it?.name || it?.id || tr("空", "Empty"));
+        const name = label(inv.role) + " " + i + " " + (it?.name || it?.id || hint?.name || tr("空", "Empty"));
         b.title = name;
         b.setAttribute("aria-label", name);
         const selected = this.slot?.box === inv.id && this.slot.i === i;
         b.setAttribute("aria-expanded", String(selected));
         if (selected) b.classList.add("chosen");
+        slotState(b, it?.state || hint?.state);
         if (it?.id) b.append(art(it.id));
+        else if (hint) {
+          const icon = art(hint.id);
+          icon.classList.add("expectedItem");
+          b.append(icon);
+        }
         else if (trash) b.append(el("i", "binShape"));
         if (it?.count) b.append(el("b", "", String(it.count)));
         if (it?.order || it?.remove)

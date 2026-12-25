@@ -11,7 +11,20 @@ _G.remote.add_interface("factory-pad-test",{
     if not f then return end
     local result={label=f.body.status.caption,action=f.body.factory_pad_toggle.caption}
     local content=f.body.details.children
+    if f.body.details.guide then
+      local guide=f.body.details.guide
+      for _,name in ipairs({"factory_pad_download","factory_pad_launch"}) do
+        assert(guide[name].read_only)
+        Share.click(game.get_player(index),name)
+      end
+      result.setup={url=guide.factory_pad_download.text,launch=guide.factory_pad_launch.text,
+        asset=guide.children[3].caption[3],sections=#guide.children}
+    end
     if #content==3 then
+      local box=f.body.access
+      result.request=box.choices.visible and box.request.caption[2] or nil
+      result.ranges=box.line.ranges.text
+      result.required=box.factory_pad_code.state
       result.url=content[2].caption
       result.matrix={}
       for _,row in pairs(content[1].children) do
@@ -24,14 +37,21 @@ _G.remote.add_interface("factory-pad-test",{
     end
     return result
   end,
+  decision=function(index,allow)
+    local p=game.get_player(index)
+    local box=p.gui.screen.factory_pad_panel.body.access
+    assert(box.choices.visible)
+    Share.click(p,allow and "factory_pad_accept" or "factory_pad_deny")
+  end,
+  preferences=function()
+    return {code=local_settings.code.mirrored,ranges=local_settings.ranges.pending or local_settings.ranges.mirrored}
+  end,
   toggle=function(index)
     local p=game.get_player(index)
-    local key="factory-pad-require-pairing-code"
-    p.mod_settings[key]={value=not p.mod_settings[key].value}
-    log("PAIR TEST value "..tostring(p.mod_settings[key].value))
+    Share.change("code",not local_settings.code.mirrored)
   end,
   subnets=function(index,value)
     local p=game.get_player(index)
-    p.mod_settings["factory-pad-subnet-exemptions"]={value=value}
+    Share.change("ranges",value)
   end
 })

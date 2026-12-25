@@ -252,6 +252,80 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
   if game.is_multiplayer() or e.player_index ~= 1 or e.payload:sub(1,9) ~= "PAD-TEST-" then return end
   local p = game.get_player(1)
   if not p then return end
+  if (script.test_arg=="fp-engine" or script.test_arg=="fp-data") and e.payload=="PAD-TEST-RAIL:"..sample_id() then
+    if not storage.yard then
+      local s=p.physical_surface
+      storage.yard_entities={}
+      local function put(name,x,y,d)
+        local e=assert(s.create_entity{name=name,position={x,y},direction=d or 4,force=p.force},name)
+        table.insert(storage.yard_entities,e)
+        return e
+      end
+      for x=-43,43,2 do
+        put("straight-rail",x,21)
+        put("straight-rail",x,29)
+      end
+      put("train-stop",33,23).backer_name="东站"
+      put("train-stop",11,23).backer_name="中央"
+      put("train-stop",-35,19,12).backer_name="西站"
+      local loco=put("locomotive",-13,21)
+      local wagon=put("cargo-wagon",-20,21)
+      local rear=put("locomotive",-27,21,12)
+      loco.insert{name="coal",count=32}
+      rear.insert{name="coal",count=32}
+      wagon.insert{name="iron-plate",count=120}
+      storage.yard=loco
+      log("FACTORYPAD YARD READY")
+    end
+    return
+  end
+  if script.test_arg=="fp-data" and e.payload=="PAD-TEST-PORTS:"..sample_id() then
+    if not storage.port_fixtures then
+      storage.port_fixtures={}
+      table.insert(storage.port_fixtures,assert(p.surface.create_entity{name="iron-ore",position={-2.5,10.5},amount=10000}))
+      table.insert(storage.port_fixtures,assert(p.surface.create_entity{name="uranium-ore",position={-2.5,17.5},amount=10000}))
+      for _,row in ipairs{{"small-electric-pole",-7.5,10.5,0},{"electric-mining-drill",-4.5,3.5,4},
+          {"steam-turbine",4.5,3.5,4},{"chemical-plant",3.5,-1.5,0},{"boiler",-3.5,-1,0}} do
+        local item=assert(p.surface.create_entity{name=row[1],position={row[2],row[3]},direction=row[4],force=p.force})
+        table.insert(storage.port_fixtures,item)
+      end
+    end
+    return
+  end
+  if script.test_arg=="fp-data" and e.payload=="PAD-TEST-MIRRORED:"..sample_id() then
+    p.clear_cursor()
+    p.cursor_stack.set_stack{name="blueprint",count=1}
+    p.cursor_stack_temporary=true
+    p.cursor_stack.set_blueprint_entities{
+      {entity_number=1,name="pumpjack",position={0.5,0.5},mirror=true},
+      {entity_number=2,name="assembling-machine-3",position={-3.5,0.5},recipe="processing-unit"},
+      {entity_number=3,name="assembling-machine-3",position={4.5,0.5},recipe="iron-gear-wheel"}
+    }
+    return
+  end
+  if script.test_arg=="fp-data" and e.payload=="PAD-TEST-WIRED:"..sample_id() then
+    p.clear_cursor()
+    p.cursor_stack.set_stack{name="blueprint",count=1}
+    p.cursor_stack_temporary=true
+    p.cursor_stack.set_blueprint_entities{
+      {entity_number=1,name="medium-electric-pole",position={-4.5,2.5},wires={{1,5,2,5}}},
+      {entity_number=2,name="medium-electric-pole",position={4.5,2.5},wires={{2,5,1,5}}},
+      {entity_number=3,name="electric-mining-drill",position={-2.5,-0.5}},
+      {entity_number=4,name="steam-turbine",position={2.5,-0.5}}
+    }
+    return
+  end
+  if script.test_arg=="fp-data" and e.payload=="PAD-TEST-GUIDE-PLAN:"..sample_id() then
+    p.clear_cursor()
+    p.cursor_stack.set_stack{name="blueprint",count=1}
+    p.cursor_stack_temporary=true
+    p.cursor_stack.set_blueprint_entities{
+      {entity_number=1,name="train-stop",position={3,31},direction=4},
+      {entity_number=2,name="medium-electric-pole",position={5.5,32.5}},
+      {entity_number=3,name="inserter",position={7.5,32.5},direction=4}
+    }
+    return
+  end
   if (script.test_arg=="fp-engine" or script.test_arg=="fp-data") and e.payload=="PAD-TEST-OBSTACLES:"..sample_id() then
     if not storage.obstacles then
       local s=p.surface
@@ -322,6 +396,9 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
       return
     elseif e.payload=="PAD-TEST-SHARE:"..sample_id() then
       if remote.interfaces["factory-pad-test"] then remote.call("factory-pad-test","share",p.index) end
+      return
+    elseif e.payload=="PAD-TEST-ALLOW:"..sample_id() or e.payload=="PAD-TEST-DENY:"..sample_id() then
+      if remote.interfaces["factory-pad-test"] then remote.call("factory-pad-test","decision",p.index,e.payload=="PAD-TEST-ALLOW:"..sample_id()) end
       return
     elseif e.payload=="PAD-TEST-PAIR:"..sample_id() then
       if remote.interfaces["factory-pad-test"] then remote.call("factory-pad-test","toggle",p.index) end
@@ -429,6 +506,17 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
   if p.controller_type == defines.controllers.remote then p.exit_remote_view() end
   if p.controller_type ~= defines.controllers.character then return end
   local area = {{-64,-48},{64,48}}
+  if storage.port_fixtures then
+    for _,e in ipairs(storage.port_fixtures) do if e.valid then e.destroy() end end
+    storage.port_fixtures=nil
+  end
+  if storage.yard_entities then
+    for i=#storage.yard_entities,1,-1 do
+      local e=storage.yard_entities[i]
+      if e.valid then e.destroy() end
+    end
+    storage.yard_entities,storage.yard=nil,nil
+  end
   if storage.obstacles then
     for _,e in ipairs(storage.obstacles) do if e.valid then e.destroy() end end
     storage.obstacles=nil
@@ -538,6 +626,7 @@ script.on_nth_tick(10, function()
   if not p then return end
   if (script.test_arg=="fp-bridge" or script.test_arg=="fp-data") and game.tick%100~=0 then return end
   if storage.fixture_hub and storage.fixture_hub.valid then storage.fixture_hub.energy=100000000 end
+  if storage.yard and game.tick%100==0 then p.force.chart(p.physical_surface,{{-64,0},{64,48}}) end
   if storage.workshop and storage.workshop.hub then storage.workshop.hub.energy=100000000 end
   if storage.workshop and game.tick%100==0 then
     local a=storage.workshop.arm
@@ -607,13 +696,31 @@ script.on_nth_tick(10, function()
   end
   if script.test_arg=="fp-data" then
     info.pocket=true
+    if storage.port_fixtures then
+      info.portLinks={}
+      for _,pole in pairs(surface.find_entities_filtered{ghost_type="electric-pole",force=p.force}) do
+        local wire=pole.get_wire_connector(defines.wire_connector_id.pole_copper,false)
+        for _,link in pairs(wire and wire.connections or {}) do
+          local q=link.target.owner.position
+          table.insert(info.portLinks,{pole.position.x,pole.position.y,q.x,q.y})
+        end
+      end
+    end
+    if storage.yard and storage.yard.valid then
+      local t=storage.yard.train
+      local records=t.get_schedule().get_records() or {}
+      info.yard={id=t.id,x=storage.yard.position.x,y=storage.yard.position.y,
+        manual=t.manual_mode,stops=#records,group=t.group}
+    end
     info.belts=storage.bus and #storage.bus or nil
     info.beltQuality=script.active_mods.quality and 1 or 0
     info.pairDriver=remote.interfaces["factory-pad-test"]~=nil
     if info.pairDriver then info.share=remote.call("factory-pad-test","panel",p.index) end
-    info.pairing=p.mod_settings["factory-pad-require-pairing-code"].value
-    local extra=p.mod_settings["factory-pad-subnet-exemptions"]
-    info.subnetExemptions=extra and extra.value
+    if info.pairDriver then
+      local prefs=remote.call("factory-pad-test","preferences")
+      info.pairing=prefs.code
+      info.subnetExemptions=prefs.ranges
+    end
     info.research=p.force.current_research and p.force.current_research.name
     if storage.test_built and storage.test_built.valid then
       local point=storage.test_built.get_logistic_point(defines.logistic_member_index.logistic_container)

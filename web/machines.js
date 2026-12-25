@@ -12,6 +12,24 @@ function titled(node, title) {
   node.setAttribute("aria-label", title);
   return node;
 }
+export function slotState(button, state) {
+  if (!state) return;
+  const messages = {
+    coming: ["运输中", "On the way"],
+    waiting: ["等待配送", "Waiting for delivery"],
+    take: ["等待取走", "Awaiting pickup"],
+    offline: ["不在网络范围内", "Outside network coverage"],
+    robots: ["没有物流机器人", "No logistic robots"],
+    builders: ["没有建设机器人", "No construction robots"],
+    short: ["供应不足", "Insufficient supply"],
+    ingredient: ["原料不足", "Not enough ingredients"],
+    full: ["产物已满", "Output full"],
+  };
+  if (!messages[state]) return;
+  button.dataset.state = state;
+  button.dataset.tone = ["coming", "waiting", "take", "full"].includes(state) ? "yellow" : "red";
+  titled(button, button.title + " · " + tr(...messages[state]));
+}
 function check(ui, text, value, onClick, op, disabled = false) {
   const b = ui.check(text, value, onClick, disabled);
   if (op) b.dataset.op = op;
@@ -182,20 +200,6 @@ export function armOptions(ui, body, d) {
     );
     radioOptions(row, { ...spoil, disabled: !on, options: ["spoiled-first", "fresh-first"] }, apply);
     body.append(row);
-  }
-  const lanes = list.filter((c) => c.key.startsWith("pickup_from_"));
-  if (lanes.length) {
-    const line = el("div", "armLine laneChecks");
-    for (const c of lanes)
-      line.append(check(ui, label(c.key), c.value, (down) => set(c.key, { down }), c.key));
-    line.append(
-      el(
-        "small",
-        "fine",
-        tr("沿传送带前进方向看，选择允许抓取的料道。", "Left and right are relative to belt travel.")
-      )
-    );
-    body.append(line);
   }
 }
 export function armPanel(ui, body, d) {
@@ -425,6 +429,7 @@ export function requestsPanel(ui, body, d) {
         (it.name || it.id) + " " + text
       );
       b.dataset.request = it.id;
+      slotState(b, it.state);
       b.disabled = !d.editable;
       b.append(art(it.id, it.kind), el("b", text.length > 4 ? "rangeCount" : "", text));
       if (it.quality && it.quality !== "normal")

@@ -10,6 +10,7 @@ local Power=require("electricity")
 local Logic=require("logic")
 local Networks=require("networks")
 local Station={}
+local Slots=require("slot_state")
 local current, serial=nil,0
 local health_names={}
 for key,id in pairs(defines.entity_status) do health_names[id]=key end
@@ -373,6 +374,12 @@ local function describe(p,e)
     local text,ready=Labels.label(p,"status",info.status,{"entity-status."..info.status:gsub("_","-")})
     if ready and text~=info.status then info.statusLabel=text end
   end
+  if not ghost and (kind=="locomotive" or kind:find("%-wagon$")) and e.train then
+    info.trainId=e.train.id
+  elseif not ghost and kind=="train-stop" then
+    local stopped=e.get_stopped_train()
+    info.stoppedTrain=stopped and stopped.id
+  end
   if kind=="electric-pole" and not ghost then
     info.power=Power.read(p,e,current)
   elseif kind=="assembling-machine" or kind=="furnace" or kind=="rocket-silo" then
@@ -394,6 +401,7 @@ local function describe(p,e)
       end
     end
   end
+  Slots.inventory(p,e,info)
   if Labels.waiting() then info.labelsPending=true end
   return info
 end

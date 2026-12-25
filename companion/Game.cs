@@ -212,6 +212,7 @@ namespace FactoryPad.Pocket
                 var game=desktop==null && !Hidden && condition=="ready" && !Stale && Int(state,"pocket")>=2
                     && current!=null ? Target.Find(Port) : null;
                 if (game!=null && !game.SameProcess(current)) game=null;
+                if (mode=="sprite") return icons.Frame(game,Port,Int(m,"page"),Field(m,"ids") as object[],Int(m,"steps"),Str(m,"code")=="png");
                 return icons.Get(game,Int(m,"page"),Field(m,"ids") as object[],
                     mode=="part" || mode=="belt" ? Int(m,"steps") : -1,mode=="belt",Background);
             }
@@ -257,7 +258,7 @@ namespace FactoryPad.Pocket
                 {
                     case "preview": case "region": case "sweep": case "more": case "confirm": case "discard":
                     case "plans": case "store": case "network": case "quick": case "research": case "statistics":
-                    case "alerts": case "surfaces":
+                    case "alerts": case "surfaces": case "guide": case "train":
                         var answer=Query("pocket",m);
                         nextPoll=0;
                         return new {type,request=Int(m,"frame"),data=Field(answer,"panel")};

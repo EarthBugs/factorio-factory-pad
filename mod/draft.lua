@@ -7,6 +7,7 @@ local Selection=require("selection")
 local Plans=require("plans")
 local Draft={}
 local Placement=require("placement")
+local Guides=require("guides")
 local serial,current,stroke=0,nil,nil
 local hand={copy="copy-paste-tool",cut="cut-paste-tool",remove="deconstruction-planner",upgrade="upgrade-planner",blueprint="blueprint"}
 local function fail(reason) return {error=reason} end
@@ -88,16 +89,39 @@ local function shape(d,stack)
   local x1,y1,x2,y2=math.huge,math.huge,-math.huge,-math.huge
   local function part(pr,name,kind,x,y,dir,w,h,q)
     local t=remember(d,name,kind,w,h,q,1,false)
+    if pr and d.rows[t].count==1 then d.types[t][5]=Guides.describe(pr,q,true) end
     if dir%8==4 then w,h=h,w end
     x1,y1=math.min(x1,x-w/2),math.min(y1,y-h/2)
     x2,y2=math.max(x2,x+w/2),math.max(y2,y+h/2)
     d.parts[#d.parts+1]={t,x,y,dir}
     if pr and (pr.build_grid_size or 1)>1 then d.grid=math.max(d.grid or 1,pr.build_grid_size) end
   end
-  for _,v in ipairs(items) do
+  local poles={}
+  for i,v in ipairs(items) do
     local pr=prototypes.entity[v.name]
     if not pr then return "unsupported" end
-    part(pr,v.name,pr.type,v.position.x,v.position.y,v.direction or 0,pr.tile_width,pr.tile_height,v.quality)
+    local heading=v.orientation and math.floor(v.orientation*16+.5)%16 or v.direction or 0
+    part(pr,v.name,pr.type,v.position.x,v.position.y,heading,pr.tile_width,pr.tile_height,v.quality)
+    d.parts[i][5]=Guides.override(v,d.dir,d.types[d.parts[i][1]][5])
+    if pr.type=="electric-pole" and v.entity_number then poles[v.entity_number]=i end
+  end
+  -- Entity numbers need not be array indices. Keep copper separate from
+  -- circuit wires, and send each saved span once even across preview pages.
+  local copper=defines.wire_connector_id.pole_copper
+  for _,i in pairs(poles) do
+    for _,wire in ipairs(items[i].wires or {}) do
+      local a,b=poles[wire[1]],poles[wire[3]]
+      if a and b and a~=b and wire[2]==copper and wire[4]==copper then
+        if b<a then a,b=b,a end
+        local part=d.parts[a]
+        local ext=part[5] or {}
+        ext.copper=ext.copper or {}
+        local found=false
+        for _,endIndex in ipairs(ext.copper) do if endIndex==b then found=true;break end end
+        if not found then ext.copper[#ext.copper+1]=b end
+        part[5]=ext
+      end
+    end
   end
   for _,v in ipairs(tiles) do
     part(nil,v.name,"tile",v.position.x+.5,v.position.y+.5,0,1,1)
@@ -107,6 +131,7 @@ local function shape(d,stack)
   -- Center the footprints, including even-width items and rotated splitters.
   local grid=stack.blueprint_snap_to_grid
   local absolute=grid and stack.blueprint_absolute_snapping
+  d.absolute=absolute or nil
   local cx,cy=(x1+x2)/2,(y1+y2)/2
   if grid then cx,cy=grid.x/2,grid.y/2 end
   local dx,dy=turn(cx,cy,d.dir)
@@ -126,7 +151,7 @@ end
 
 local function pages(p,d,page)
   if type(page)~="number" or page<0 or page%1~=0 or page>1024 then return fail("invalid") end
-  local result={token=d.token,mode=d.mode,dir=d.dir,page=page,snap=d.snap,total=#d.parts,
+  local result={token=d.token,mode=d.mode,dir=d.dir,page=page,snap=d.snap,absolute=d.absolute,total=#d.parts,
     rows={},types={},parts={}}
   local a,b=page*40,page*256
   for i=a+1,math.min(a+40,#d.rows) do
@@ -155,7 +180,7 @@ local function with_blueprint(p,d,cmd)
   local ok,result=pcall(function()
     local stack=tmp[1]
     if not stack.set_stack{name="blueprint",count=1} then return "unsupported" end
-    local sources,err=Selection.blueprint(p,d.selection,stack)
+    local sources,err=Selection.blueprint(p,d.selection,stack,d.mode=="copy")
     if err then return err end
     if not cmd then
       d.sources=sources

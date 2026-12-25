@@ -29,6 +29,8 @@ try {
     await tap('[data-item="' + id + '"]');
     await waitGame((v) => v.holding === id, "picked " + id);
     await world(x, y);
+    // Machines with fluid ports show a placement preview before committing.
+    if (id === "assembling-machine-2") await tap("#placeHint button:enabled");
     await waitGame((v) => Object.values(v.ghosts).some((g) => g.name === id), "ghost " + id);
     await tool("clear");
     await page.waitForFunction(() => document.querySelector("#tool").textContent === "地图");

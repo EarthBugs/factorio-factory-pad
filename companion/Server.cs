@@ -24,6 +24,56 @@ namespace FactoryPad.Pocket
         readonly Queue<long> failures=new Queue<long>();
         readonly object gate=new object();
         readonly Stopwatch clock=Stopwatch.StartNew();
+        public sealed class AccessRequest
+        {
+            internal readonly IPAddress Ip;
+            internal readonly long Until;
+            public readonly string Id=Guid.NewGuid().ToString("N");
+            public string Address {get {return Ip.ToString();}}
+            internal AccessRequest(IPAddress ip,long until) {Ip=ip;Until=until;}
+        }
+        readonly List<AccessRequest> requests=new List<AccessRequest>();
+        readonly List<AccessRequest> rejected=new List<AccessRequest>();
+        readonly HashSet<IPAddress> temporary=new HashSet<IPAddress>();
+        void Prune()
+        {
+            long now=clock.ElapsedMilliseconds;
+            requests.RemoveAll(r=>r.Until<=now || Allows(r.Ip));
+            rejected.RemoveAll(r=>r.Until<=now);
+        }
+        void RequestAccess(IPAddress ip)
+        {
+            if (mask==null || !SubnetExemptions.IsPrivate(ip)) return;
+            Prune();
+            if (requests.Count>=16 || requests.Exists(r=>r.Ip.Equals(ip)) || rejected.Exists(r=>r.Ip.Equals(ip))) return;
+            requests.Add(new AccessRequest(ip,clock.ElapsedMilliseconds+120000));
+        }
+        public AccessRequest Pending
+        {
+            get {lock(gate) {Prune();return requests.Count==0 ? null : requests[0];}}
+        }
+        public bool Decide(string id,bool allow,bool remember)
+        {
+            AccessRequest request;
+            lock(gate)
+            {
+                Prune();
+                request=requests.Find(r=>r.Id==id);
+                if (stopped || request==null) return false;
+                if (allow && !remember && temporary.Count>=32) return false;
+                requests.Remove(request);
+                if (!allow)
+                {
+                    if (rejected.Count>=64) rejected.RemoveAt(0);
+                    rejected.Add(new AccessRequest(request.Ip,clock.ElapsedMilliseconds+60000));
+                    return true;
+                }
+                if (!remember) return temporary.Add(request.Ip);
+            }
+            // Preference callbacks take gate. Do not invert the lock order.
+            preferences.AddDevice(request.Ip);
+            return true;
+        }
         IPAddress bind;
         byte[] mask;
         TcpClient owner;
@@ -92,7 +142,7 @@ namespace FactoryPad.Pocket
         {
             if (IPAddress.IsLoopback(remote)) return true;
             if (mask==null || !SubnetExemptions.IsPrivate(remote)) return false;
-            if (exemptions.Allows(remote)) return true;
+            if (temporary.Contains(remote) || exemptions.Allows(remote)) return true;
             byte[] local=bind.GetAddressBytes(), other=remote.GetAddressBytes();
             for (int i=0;i<4;i++) if (((local[i]^other[i])&mask[i])!=0) return false;
             return true;
@@ -162,7 +212,9 @@ namespace FactoryPad.Pocket
                     var address=((IPEndPoint)c.Client.RemoteEndPoint).Address;
                     lock (gate)
                     {
-                        if (stopped || clients.Count>=24 || !Allows(address))
+                        bool allowed=Allows(address);
+                        if (!stopped && !allowed) RequestAccess(address);
+                        if (stopped || clients.Count>=24 || !allowed)
                         {
                             c.Close();
                             continue;
@@ -238,6 +290,7 @@ namespace FactoryPad.Pocket
                     Response(stream,"403 Forbidden","text/plain",new byte[0],host);
                     return;
                 }
+                if (req[1]=="/?lod=1") req[1]="/";
                 if (req[1]=="/pairing")
                 {
                     Response(stream,"200 OK","application/json",Encoding.ASCII.GetBytes(required?"{\"required\":true}":"{\"required\":false}"),host);

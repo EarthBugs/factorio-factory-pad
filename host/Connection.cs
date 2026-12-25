@@ -17,6 +17,7 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
     private volatile bool video = !touch;
     private long zoomThrottle;
     private long beltThrottle;
+    private long unitThrottle;
 
     public static async Task<Input?> Read(WebSocket socket, byte[] bytes, CancellationToken ct)
     {
@@ -76,6 +77,11 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
             if (m.Type == "icons")
             {
                 var target = touch && !video ? game.IconTarget() : null;
+                if (m.Mode == "sprite")
+                {
+                    await Send(icons.Frame(target, game.Port, m.Page ?? -1, m.Ids, m.Steps ?? 0, m.Code == "png"), default, ct);
+                    continue;
+                }
                 int offset = m.Mode is "part" or "belt" ? m.Steps ?? -1 : -1;
                 await Send(icons.Get(target, m.Page ?? -1, m.Ids, offset, m.Mode == "belt", game.AllowBackground), default, ct);
                 continue;
@@ -95,6 +101,11 @@ internal sealed class Connection(WebSocket socket, GameLink game, bool touch)
                 {
                     if (now - beltThrottle < 12) continue;
                     beltThrottle = now;
+                }
+                else if (m.Mode == "units")
+                {
+                    if (now - unitThrottle < 45) continue;
+                    unitThrottle = now;
                 }
                 else
                 {

@@ -16,42 +16,117 @@ if ($env:FP_TEST_RUNNING) {
     $auto
 }
 
-# Mock every installation side effect. Never write a shortcut or a local
-# application directory, and never start a helper from this test.
-$script:reply='no'
-$script:events=[Collections.Generic.List[string]]::new()
-function Read-Host {param($Prompt) if($Prompt -notmatch 'YES'){throw 'unexpected prompt'};return $reply}
-function New-Item {param($ItemType,$Path) $events.Add('mkdir')}
-function Copy-Item {
-    param($LiteralPath,$Destination,[switch]$Force)
-    if ((Resolve-Path $LiteralPath).Path -ne (Resolve-Path $file).Path) {throw 'invalid copy source'}
-    $events.Add('copy')
+# Exercise installer functions in a private folder. The first dot-source only
+# takes the mocked LaunchOnly branch. All paths below are test fixtures.
+$script:captured=@()
+. $file -LaunchOnly -GamePort 34971
+function Get-PadNetwork {
+    [pscustomobject]@{Address='192.168.1.11'}
+    [pscustomobject]@{Address='10.0.0.12'}
 }
-function New-Object {
-    param($ComObject)
-    if($ComObject -ne 'WScript.Shell'){throw 'unexpected COM object'}
-    $fake=[pscustomobject]@{}
-    $fake | Add-Member -MemberType ScriptMethod -Name CreateShortcut -Value {
-        param($link)
-        if($link -ne (Join-Path ([Environment]::GetFolderPath('Startup')) 'FactoryPad.lnk')){throw 'incorrect shortcut path'}
-        $stub=[pscustomobject]@{TargetPath='';Arguments='';WorkingDirectory='';Description=''}
-        $stub | Add-Member -MemberType ScriptMethod -Name Save -Value {
-            if ($this.Arguments -notmatch '-Standby -Address 127.0.0.1 -Port 34946 -GamePort 34875$'){throw 'wrong shortcut arguments'}
-            $events.Add('save')
-        }
-        return $stub
-    }
-    return $fake
+if (!(Test-PadSavedNetwork '10.0.0.12') -or !(Test-PadSavedNetwork '192.168.1.11') -or
+    !(Test-PadSavedNetwork '127.0.0.1') -or (Test-PadSavedNetwork '10.0.0.13')) {throw 'Wrong network reuse decision'}
+Write-Host 'PASS retained LAN and loopback addresses, rejected missing address'
+$LaunchOnly=$false
+$GamePort=34971
+$Port=34972
+$Address='127.0.0.1'
+$dir=Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\agent\temp')).Path ('helper test\'+[guid]::NewGuid().ToString())
+$script:targets=[pscustomobject]@{Dir=$dir;Script=(Join-Path $dir 'Start-FactoryPad.ps1');Link=(Join-Path $dir 'FactoryPad.lnk');Codec=(Join-Path $dir 'FactoryPad-webp.dll')}
+function Get-PadHelperFiles {return $targets}
+function Read-PadKey($Allowed) {
+    if ($Allowed -ne 'YN') {throw 'unexpected question'}
+    return $reply
+}
+function Remove-Item {
+    param($LiteralPath,$ErrorAction)
+    if ($LiteralPath -notin @($targets.Link,$targets.Script,$targets.Codec)) {throw 'unexpected removal'}
+    $script:captured+=$LiteralPath
 }
 function Start-Process {
-    param($FilePath,$WorkingDirectory,$ArgumentList,$WindowStyle)
-    if (($ArgumentList -notmatch '-Standby') -or $WindowStyle -ne 'Hidden') {throw 'incorrect helper launch'}
-    $events.Add('start')
+    param($FilePath,$WorkingDirectory,$ArgumentList,$WindowStyle,[switch]$PassThru)
+    if ($WorkingDirectory -ne $targets.Dir -or $WindowStyle -ne 'Hidden' -or
+        !$ArgumentList.Contains('"'+$targets.Script+'" -Standby -Address 127.0.0.1 -Port 34972 -GamePort 34971')) {throw 'wrong helper path or arguments'}
+    $script:last=Microsoft.PowerShell.Management\Start-Process -FilePath $FilePath -WorkingDirectory $WorkingDirectory -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru
+    return $script:last
 }
-$options=@{Install=$true;Address='127.0.0.1';Port=34946;GamePort=34875}
-& $file @options
-if ($events.Count -ne 0) {throw 'installation after cancel'}
-$script:reply='YES'
-$null=& $file @options
-if (($events -join ',') -notmatch '^(mkdir,)?copy,save,start$'){throw "missing installation step: $events"}
-Write-Output 'PASS cancellation and confirmed setup using mocks only'
+function Get-Process {param($Id,$ErrorAction) Microsoft.PowerShell.Management\Get-Process -Id $Id -ErrorAction $ErrorAction}
+if (Get-NetUDPEndpoint -LocalPort $GamePort -ErrorAction SilentlyContinue) {throw 'Test UDP port occupied'}
+if ((Get-PadHelperState).Files.Dir -ne $targets.Dir) {throw 'Setup must use the isolated test folder'}
+if (Get-PadHelperState | Where-Object {$_.Paths.Count}) {throw 'Test folder not empty'}
+$script:reply='N'
+$null=Install-PadHelper
+if (Test-Path -LiteralPath $targets.Dir) {throw 'Installation after cancel'}
+$script:reply='Y'
+try {
+    if (!(Install-PadHelper)) {throw 'Failed to install'}
+    $first=$last
+    $loaded=Get-PadHelperState
+    if ($loaded.Paths.Count -ne 3 -or $loaded.Previous.Port -ne 34972 -or $loaded.Previous.GamePort -ne 34971 -or $loaded.Previous.Address -ne $Address) {throw 'Lost settings'}
+    if ((Get-FileHash $file).Hash -ne (Get-FileHash $targets.Script).Hash) {throw 'Wrong installed content'}
+    Write-Host 'PASS cancelled setup, private install and hidden standby'
+    $script:reply='N'
+    $null=Uninstall-PadHelper
+    if ($captured.Count -or $first.HasExited) {throw 'Uninstalled after cancel'}
+    $script:reply='Y'
+    if (!(Install-PadHelper) -or !$first.HasExited -or $last.HasExited) {throw 'Old helper still running or new one missing'}
+    Write-Host 'PASS cancelled uninstall and immediate standby replacement'
+    $script:reply='Y'
+    $null=Uninstall-PadHelper
+    if (!$last.HasExited -or $captured.Count -ne 3 -or $captured[0] -ne $targets.Link -or $captured[1] -ne $targets.Script -or $captured[2] -ne $targets.Codec) {throw 'Incorrect uninstall targets'}
+    Write-Host 'PASS stopped only the test helper, captured removal of shortcut, codec and script'
+} finally {
+    foreach ($app in $first,$last) {if ($app -and !$app.HasExited) {$app.Kill();$app.WaitForExit()}}
+}
+# Run the wizard without using the real log, game path or Startup folder.
+function Test-PadWizard {
+    $sandbox=Join-Path $targets.Dir 'portable game'
+    $fakeGame=Join-Path $sandbox 'bin\x64\factorio.exe'
+    $data=Join-Path $sandbox 'write data'
+    $null=[IO.Directory]::CreateDirectory($data)
+    $null=[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($fakeGame))
+    $logFile=Join-Path $sandbox 'factorio-current.log'
+    $lines=@('Program arguments: "'+$fakeGame+'"')
+    $lines+=('Write data path: '+$data.Replace('\','/')+' [1234/5678MB]')
+    [IO.File]::WriteAllLines($logFile,$lines,[Text.Encoding]::UTF8)
+    if ((Get-PadModsFolder $fakeGame) -ne (Join-Path $data 'mods')) {throw 'Portable game log was ignored'}
+    $mismatch=$false
+    try {$null=Get-PadModsFolder (Join-Path $sandbox 'other.exe')}
+    catch {$mismatch=$true}
+    if (!$mismatch) {throw 'Used another game log'}
+    function Get-PadGameFile([string]$InputPath) {
+        if ($InputPath -eq 'valid') {return $fakeGame}
+    }
+    $answers=[Collections.Queue]::new()
+    foreach ($a in 'wrong','valid','valid') {$answers.Enqueue($a)}
+    function Read-Host {return $answers.Dequeue()}
+    $keys=[Collections.Queue]::new()
+    function Read-PadKey([string]$Allowed) {
+        $k=$keys.Dequeue()
+        if (!$Allowed.Contains($k)) {throw "Unexpected prompt $Allowed ($k)"}
+        return $k
+    }
+    $keys.Enqueue('Y')
+    $keys.Enqueue(' ')
+    if (!(Install-PadMod) -or !(Install-PadMod) -or $answers.Count -or $keys.Count) {throw 'Path retry or repeat failed'}
+    $copied=Get-ChildItem (Join-Path $data 'mods') -File
+    $source=Join-Path (Split-Path -Parent $file) $copied.Name
+    if ((Get-FileHash $copied.FullName).Hash -ne (Get-FileHash $source).Hash) {throw 'Wrong mod ZIP'}
+    $linkPath=New-PadGameShortcut $fakeGame
+    $gameLink=(New-Object -ComObject WScript.Shell).CreateShortcut($linkPath)
+    if ($gameLink.TargetPath -ne $fakeGame -or $gameLink.Arguments -ne "--enable-lua-udp $GamePort") {throw 'Wrong game shortcut'}
+    Write-Host 'PASS log matching, invalid path retry, copy, idempotent reinstall and direct shortcut'
+    if ((Get-PadNetworkRank '10.0.0.1') -le (Get-PadNetworkRank '192.168.2.1') -or
+        (Get-PadNetworkRank '172.17.0.1') -le (Get-PadNetworkRank '10.0.0.1')) {throw 'Network priority'}
+    function Get-PadRecommendation {return '10.0.0.12'}
+    function Wait-PadGameExit {return $true}
+    $script:Address=$null
+    foreach ($key in 'A','A','A','3') {$keys.Enqueue($key)}
+    if ((Invoke-PadSetup) -ne 'temporary' -or $script:Address -ne '127.0.0.1') {throw 'Wrong temporary selection'}
+    $script:Address=$null
+    foreach ($key in 'A','A','B','A','N','Q','Q') {$keys.Enqueue($key)}
+    $null=Invoke-PadSetup
+    if ($keys.Count) {throw 'Cancelled update failed'}
+    Write-Host 'PASS network priority, temporary session and back from update confirmation'
+}
+Test-PadWizard

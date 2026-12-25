@@ -173,6 +173,8 @@ try {
   const trigger = (key) => () => sock.send("PAD-TEST-" + key + ":" + fixture.seed, port, "127.0.0.1");
   await checkDraft(check, (id) => trigger(typeof id === "number" ? "SHAPE:" + id : id)());
   const { checkWorkshop } = await import("./workshop.mjs");
+  const { checkRailway } = await import("./railway.mjs");
+  await checkRailway(check, trigger("RAIL"));
   await checkWorkshop(
     check,
     trigger("WORKSHOP"),

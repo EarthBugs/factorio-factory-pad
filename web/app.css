@@ -725,6 +725,23 @@ header button.on {
   margin: 16px 0;
   font-size: 14px;
 }
+.lodSetting {
+  display:grid;
+  grid-template-columns: 1fr auto;
+  align-items:center;
+  gap:4px 8px;
+  background:#333131;
+  box-shadow:inset 0 2px 3px #131212,0 1px #666;
+  padding:12px;
+  margin:12px 0;
+  color:var(--gold);
+  font-weight:600;
+}
+.lodSetting > :is(input,div,small) {grid-column:1/-1}
+.lodSetting > input {width:100%;height:34px;accent-color:var(--gold);touch-action:none;margin:0;cursor:pointer}
+.lodSetting > div {display:flex;justify-content:space-between;color:#f2eada;font-size:13px}
+.lodSetting > small {color:var(--muted);font-weight:400;line-height:1.45;margin-top:4px}
+.lodSetting > output {font-variant-numeric:tabular-nums;color:white}
 dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -2706,7 +2723,7 @@ dd {
 #shade.drawerView:not(.leaving) #machineDrawer {
   pointer-events: auto;
 }
-#player:has(#shade.drawerView:not([hidden], .leaving)) :is(#deck, #context, #draftBar, #selection .knob) {
+#player:has(#shade.drawerView:not([hidden], .leaving)) :is(#deck, #context, #draftBar, #wireHint, #selection .knob) {
   pointer-events: none;
 }
 #shade:not(.drawerView) #machineDrawer {
@@ -3100,7 +3117,7 @@ dd {
   }
   #deck.side #extras {
     grid-template-columns: 1fr;
-    grid-template-rows: repeat(7, minmax(38px, 1fr));
+    grid-template-rows: repeat(8, minmax(34px, 1fr));
     margin: 0;
     gap: 3px;
   }
@@ -3294,7 +3311,7 @@ dd {
   background: var(--gold);
   box-shadow: var(--recess);
 }
-#world {
+#world, #trains {
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -3302,8 +3319,189 @@ dd {
   height: min(100%, 760px);
   overflow: hidden;
 }
-#world .heading {
+#world .heading, #trains .heading {
   flex: none;
+}
+.mapOrder {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - var(--safe-l) - var(--safe-r));
+  width: max-content;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  background: #302f2ff5;
+  padding: 4px;
+  box-shadow: var(--frame), 0 3px 10px #0007;
+}
+#wireHint { pointer-events:none; }
+.mapOrder span {
+  color: #ffdd9c;
+  padding: 0 7px;
+  max-width: 28em;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.mapOrder button {
+  flex: none;
+  padding: 0 11px;
+}
+.railTools {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  flex: none;
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.railRow, .railCars, .railCargoRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.railTools .railRow {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.railTools .railRow:has([data-op=prev]) {
+  justify-content: center;
+  gap: 10px;
+}
+.railTools .railRow:has([data-op=manual]) button {
+  flex: 1 1 auto;
+}
+#trains .railRow button, .railCars button {
+  padding-inline: 9px;
+  min-width: 38px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#trains :is(input, select) {
+  background: #262525;
+  color: var(--fg);
+  border: none;
+  padding: 5px 8px;
+  font-size: 16px;
+  min-width: 0;
+  min-height: 42px;
+  box-shadow: var(--recess);
+}
+#trains .railRow :is(input, select) {
+  flex: 1;
+}
+.railStatus {
+  padding: 5px 9px;
+  background: #222122;
+  color: #d6f6bb;
+  box-shadow: var(--recess);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.railStatus.warn, .railTemp {
+  color: var(--gold);
+}
+#trains .good, .mapOrder .good {
+  background: var(--green);
+}
+#trains .danger {background: var(--red)}
+#trains .accent {background: var(--gold)}
+#trains .railBlue {background: #93b4d1}
+#trains :is([data-op=auto],[data-op=manual]):disabled {opacity: 1}
+.railBody {
+  flex: 1;
+  overflow-x: hidden;
+}
+.railEntry, .railWait, .railAdd {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  margin: 0 0 4px;
+  background: #454344;
+  box-shadow: var(--raised);
+  padding: 7px;
+  color: var(--fg);
+  min-height: 44px;
+}
+.railEntry > span, .railName, .railWait > span {
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.railEntry small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.railEntry b, .railWait b, #trains .railName {
+  color: #ffdb98;
+}
+.railSection {
+  padding: 9px;
+  background: #3e3c3d;
+  box-shadow: var(--frame);
+  margin-bottom: 7px;
+  overflow-wrap: anywhere;
+}
+.railSection h3 {
+  margin-top: 0;
+}
+.railRecord {
+  background: #272626;
+  padding: 6px;
+  box-shadow: var(--recess);
+  border-left: 4px solid transparent;
+  margin-bottom: 8px;
+}
+.railRecord.current {border-left-color: var(--gold)}
+.railRecord > .railRow {margin-bottom: 4px}
+.railAdd {color: #d3d1cd; background: #383738; font-weight: 500; margin-bottom: 0}
+.railCars, .railCargoRow {gap: 1px; margin-top: 6px}
+.railCargoRow:empty {display: none}
+.railCars button, .railCargo {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  color: #fff;
+  background: #2b2a2a;
+  box-shadow: var(--recess);
+}
+.railCars button.unfuelled {background: #743b2e}
+.railCargo {display: grid; place-items: center}
+#trains .partIcon {width: 33px; height: 33px; flex: none}
+.railWait .partIcon {max-width: 26px; max-height: 26px}
+.railCargo b, .railCars small {
+  position: absolute;
+  bottom: 0;
+  right: 3px;
+  font-size: 13px;
+  color: white;
+  text-shadow: 1px 1px 2px black, -1px 0 2px black, 0 -1px 2px black;
+}
+.railForm {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 6px;
+}
+.railForm:empty {display: none}
+.railForm p, #trains .fine {margin: 6px 0; color: var(--muted); font-size: 14px}
+@media (max-width: 400px), (max-height: 420px) {
+  #trains .railTools .railRow button {
+    padding: 3px 6px;
+    font-size: 14px;
+    min-height: 39px;
+  }
+  .railSection {padding: 7px}
 }
 .worldControls {
   display: flex;
@@ -3806,6 +4004,13 @@ dd {
   outline-offset: -2px;
   background: #875e28;
 }
+#station .slotGrid .slot[data-tone="red"]:not(.locked) {
+  background: linear-gradient(#65211d, #963c33);
+}
+#station .slotGrid .slot[data-tone="yellow"]:not(.locked) {
+  background: linear-gradient(#795411, #bb891f);
+}
+#station .slotGrid .slot .expectedItem { opacity: .54; }
 #station .insetSlot .partIcon,
 #station .slotGrid .slot .partIcon {
   position: absolute;
@@ -4081,12 +4286,6 @@ dd {
 #station .logicWires .connectionCheck,
 #station .groupHead .connectionCheck {
   width: auto;
-}
-#station .laneChecks {
-  justify-content: flex-start;
-}
-#station .laneChecks .fine {
-  text-align: start;
 }
 #station .armControls .stackControl input[type="range"] {
   flex: 1 1 50px;

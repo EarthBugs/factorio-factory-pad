@@ -1,10 +1,10 @@
 {
   "name": "factory-pad",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "title": "FactoryPad - 掌上工厂",
   "author": "EarthBugs",
   "homepage": "https://github.com/EarthBugs/factorio-factory-pad",
   "factorio_version": "2.1",
   "dependencies": ["base >= 2.1.0"],
-  "description": "Control a single-player factory from a LAN browser. Use Simple mode for an independent map, quickbar, blueprint books, upgrades, machines and logistics. PCs can also stream the game window. Requires a Windows host script or app."
+  "description": "用局域网浏览器操作单人工厂，可选简洁或串流模式。需在游戏电脑上从 GitHub 另行下载 Windows 启动脚本。\nControl a single-player factory over LAN in Simple or Stream mode. Download the required Windows helper script separately from GitHub."
 }

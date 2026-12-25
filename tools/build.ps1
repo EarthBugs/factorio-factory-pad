@@ -7,6 +7,7 @@ $project=Join-Path $root 'host\FactoryPad.csproj'
 $dist=Join-Path $root 'dist'
 . (Join-Path $PSScriptRoot 'environment.ps1')
 Get-Command dotnet -ErrorAction Stop | Out-Null
+$null=& (Join-Path $PSScriptRoot 'webp.ps1')
 $zip=& (Join-Path $PSScriptRoot 'mod.ps1')
 if (-not $NoRestore) {
     dotnet restore $project --configfile (Join-Path $PSScriptRoot 'NuGet.config') -p:SelfContained=true -p:PublishSingleFile=true --locked-mode

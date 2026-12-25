@@ -1,6 +1,7 @@
 -- Compact optional details for the close map. Positions of rail ends are
 -- relative to the actual rail centre, not its footprint or collision box.
 local Map={}
+local Guides=require("guides")
 local signal,chain=defines.signal_state,defines.chain_signal_state
 local lamp={
   [signal.open]="green",[signal.closed]="red",[signal.reserved]="yellow",
@@ -15,14 +16,43 @@ local function light(e)
   return "off"
 end
 local function round(x) return math.floor(x*64+.5) end
-function Map.marks(p,cx,cy)
+local function poleInfo(e,ghost)
+  local pr=ghost and e.ghost_prototype or e.prototype
+  local cover=Guides.describe(pr,e.quality.name)
+  if not cover then return end
+  local terminal=e.get_wire_connector(defines.wire_connector_id.pole_copper,false)
+  if terminal and terminal.connection_count>0 then cover.used=terminal.connection_count end
+  return cover
+end
+function Map.marks(p,cx,cy,showPoles)
   local x,y=cx*32,cy*32
   local markers={}
   for _,e in pairs(p.surface.find_entities_filtered{area={{x,y},{x+32,y+32}},
-      type={"rail-signal","rail-chain-signal"},force=p.force,limit=280}) do
+      type={"rail-signal","rail-chain-signal","locomotive","train-stop"},force=p.force,limit=280}) do
     local pos=e.position
     if pos.x>=x and pos.y>=y and pos.x<x+32 and pos.y<y+32 then
-      markers[#markers+1]={round(pos.x-x),round(pos.y-y),light(e),e.type=="rail-chain-signal"}
+      if e.type=="locomotive" and e.train then
+        markers[#markers+1]={round(pos.x-x),round(pos.y-y),"train",e.train.id,e.orientation}
+      elseif e.type=="train-stop" then
+        markers[#markers+1]={round(pos.x-x),round(pos.y-y),"stop",e.direction}
+      else
+        markers[#markers+1]={round(pos.x-x),round(pos.y-y),light(e),e.type=="rail-chain-signal"}
+      end
+    end
+  end
+  if showPoles then
+    for _,filter in ipairs({"type","ghost_type"}) do
+      local args={area={{x,y},{x+32,y+32}},force=p.force,limit=128}
+      args[filter]="electric-pole"
+      for _,e in pairs(p.surface.find_entities_filtered(args)) do
+        local pos=e.position
+        if pos.x>=x and pos.y>=y and pos.x<x+32 and pos.y<y+32 and not e.to_be_deconstructed() then
+          local ghost=filter=="ghost_type"
+          local pr=ghost and e.ghost_prototype or e.prototype
+          local ok,c=pcall(poleInfo,e,ghost)
+          if ok and c then markers[#markers+1]={round(pos.x-x),round(pos.y-y),"pole",pr.name,pr.tile_width,c} end
+        end
+      end
     end
   end
   return #markers>0 and markers or nil
@@ -117,6 +147,7 @@ local function meta(e,t,ghost)
   elseif t=="underground-belt" or t=="linked-belt" then
     local kind=t=="underground-belt" and e.belt_to_ground_type or e.linked_belt_type
     return {out=kind=="output" and 1 or 0}
+  elseif t=="loader" or t=="loader-1x1" then return {out=e.loader_type=="output" and 1 or 0}
   elseif t=="pipe" and not ghost then return {mask=mask(e)}
   elseif rail[t] then return {ends=ends(e)}
   elseif t=="rail-signal" or t=="rail-chain-signal" then return {signal=light(e)}
@@ -126,11 +157,16 @@ local function meta(e,t,ghost)
     if c then r.color={math.floor(c.r*255),math.floor(c.g*255),math.floor(c.b*255)} end
     if not ghost then
       local train=e.train
+      r.train=train and train.id
       local front=train and train.valid and train.front_end
       local track=front and front.valid and front.rail
       r.upper=track and track.type:find("^elevated")~=nil or nil
     end
     return r
+  elseif t=="electric-pole" then
+    return {cover=poleInfo(e,ghost)}
+  elseif t=="roboport" or t=="beacon" then
+    return {cover=Guides.describe(ghost and e.ghost_prototype or e.prototype,e.quality.name)}
   elseif t=="inserter" and not ghost then
     local h,p=e.held_stack_position,e.position
     return {arm={round(h.x-p.x),round(h.y-p.y)}}
@@ -140,19 +176,27 @@ local function meta(e,t,ghost)
 end
 -- Some modded and ghost prototypes do not expose the same runtime fields.
 -- Missing optional geometry must never discard a whole chunk of machines.
-function Map.details(e,t,ghost,alt)
+function Map.details(e,t,ghost,alt,own)
   local ok,m=pcall(meta,e,t,ghost)
   if not ok then m=nil end
+  if m and m.cover and not own then return end
   if alt then
     local valid,a=pcall(icons,e,t,ghost)
     if valid and a then m=m or {};m.alt=a end
+    if t~="tile" and t~="resource" and t~="tree" and t~="simple-entity" then
+      local success,io,mirror,drill=pcall(Guides.placedPorts,e,ghost,ghost and e.ghost_prototype or e.prototype)
+      if success and io then m=m or {};m.io=io;m.mirror=mirror;m.drill=drill end
+    end
   end
   return m
 end
 local poles={["small-electric-pole"]=1,["medium-electric-pole"]=2,["big-electric-pole"]=3,
   substation=4}
 function Map.pin(e,c)
-  if e.type=="electric-pole" then return poles[e.name] or ((e.prototype.tile_width or 1)>1 and 4 or 2) end
+  if e.type=="electric-pole" or (e.type=="entity-ghost" and e.ghost_type=="electric-pole") then
+    local pr=e.type=="entity-ghost" and e.ghost_prototype or e.prototype
+    return poles[pr.name] or ((pr.tile_width or 1)>1 and 4 or 2)
+  end
   if e.type=="power-switch" then
     if c.wire_connector_id==defines.wire_connector_id.power_switch_left_copper then return 5 end
     if c.wire_connector_id==defines.wire_connector_id.power_switch_right_copper then return 6 end

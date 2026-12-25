@@ -7,6 +7,8 @@ const pending = new Map(),
   background = new Set(),
   active = new Map();
 const images = new Map();
+import { lod } from "./lod.js";
+export const entityPose = (...args) => lod.pose(...args);
 const readyListeners = new WeakMap();
 export function whenIconReady(canvas, listener) {
   if (canvas.dataset.source === "game") listener();
@@ -35,6 +37,7 @@ let send,
   sequence = 0,
   session = 0;
 export function connectIcons(sender) {
+  lod.connect(sender);
   session++;
   clearTimeout(flushHandle);
   flushHandle = null;
@@ -150,7 +153,8 @@ function flush() {
     send({ type: "icons", page, ids, ...(interactive ? { mode: onBelt ? "belt" : "part", steps: 0 } : {}) });
   }
 }
-export function receiveIcons({ page, icons, offset, next }) {
+export function receiveIcons({ page, icons, offset, next, frame, retry, more }) {
+  if (page >= 1500000000) return lod.receive(page, frame, retry, more);
   const batch = active.get(page);
   if (!batch) return;
   clearTimeout(batch.timer);

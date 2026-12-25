@@ -136,7 +136,7 @@ internal sealed class Controller(GameLink game, bool touch)
         if ((m.Type is "atlas" or "world" or "pocket") && m.Surface != state.Surface) return null;
         if (m.Type == "pocket" && !Video && state.Gui == 0 &&
             m.Action is "preview" or "region" or "sweep" or "more" or "confirm" or "discard" or
-                "plans" or "store" or "network" or "quick" or "statistics" or "research" or "alerts" or "surfaces")
+                "plans" or "store" or "network" or "quick" or "statistics" or "research" or "alerts" or "surfaces" or "guide" or "train")
         {
             if (m.Mode == "remove" && (!armed || state.Item != "deconstruction-planner"))
                 return new { type = "pocket", request = m.Frame, data = new { error = "changed" } };

@@ -40,6 +40,8 @@ function Ops.execute(p,cmd,held)
   if cmd.action=="rotate" then
     local pr=p.cursor_ghost and p.cursor_ghost.name
     local step=pr and pr.type=="rail-planner" and 2 or 4
+    local kind=pr and pr.place_result and pr.place_result.type
+    if kind=="locomotive" or (kind and kind:find("%-wagon$")) then step=8 end
     direction=(direction+step)%16
     return
   end

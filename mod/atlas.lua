@@ -3,6 +3,7 @@
 local Atlas={}
 local Camera=require("camera")
 local Map=require("map_entities")
+local Frames=require("frames")
 local Belts=require("belt_items")
 local snapshot,cache,revision,next_sweep
 function Atlas.reset()
@@ -32,6 +33,7 @@ local function terrain(surface,cx,cy)
 end
 
 local ignored={["item-request-proxy"]=true,["flying-text"]=true,["highlight-box"]=true,
+  unit=true,["spider-unit"]=true,["segmented-unit"]=true,
   ["corpse"]=true,["smoke-with-trigger"]=true,["particle-source"]=true,["explosion"]=true}
 local function wires(e,out)
   if #out>=180 then return end
@@ -48,7 +50,7 @@ local function wires(e,out)
           if (a.x<b.x or (a.x==b.x and a.y<b.y)) and e.force==other.force and
             e.force.is_chunk_visible(other.surface,{math.floor(b.x/32),math.floor(b.y/32)}) then
             out[#out+1]={a.x,a.y,b.x,b.y,color==defines.wire_type.red and 1 or color==defines.wire_type.green and 2 or 3,
-              Map.pin(e,c),Map.pin(other,v.target)}
+              Map.pin(e,c),Map.pin(other,v.target),(e.type=="entity-ghost" or other.type=="entity-ghost") or nil}
           end
         end
       end
@@ -73,6 +75,8 @@ local function entities(p,cx,cy,data,view)
         id=#types+1
         keys[name]=id
         types[id]={name,kind,kind=="tile" and 1 or pr.tile_width,kind=="tile" and 1 or pr.tile_height}
+        if kind~="tile" and kind~="resource" and Frames.has(pr) then types[id][5]={still=true} end
+        if kind=="resource" and pr.mineable_properties.required_fluid then types[id][5]=pr.resource_category end
       end
       local flags=ghost and 1 or 0
       if e.to_be_deconstructed() then flags=flags+2 end
@@ -80,10 +84,15 @@ local function entities(p,cx,cy,data,view)
         local st=e.status
         if st==status.working then flags=flags+4
         elseif st==status.no_power or st==status.no_fuel then flags=flags+8
-        elseif st==status.disabled_by_control_behavior then flags=flags+16 end
+        elseif st==status.disabled_by_control_behavior then flags=flags+16
+        elseif st==status.low_power and (kind=="assembling-machine" or kind=="furnace") and e.crafting_progress>0 and e.active then
+          flags=flags+4
+        end
         if e.force==p.force then wires(e,connect) end
+      elseif ghost and kind=="electric-pole" and e.force==p.force then
+        wires(e,connect)
       end
-      local extra=Map.details(e,kind,ghost,view.alt and e.force==p.force)
+      local extra=Map.details(e,kind,ghost,view.alt and e.force==p.force,e.force==p.force)
       objects[#objects+1]={id,math.floor((pos.x-x)*64+.5),math.floor((pos.y-y)*64+.5),e.direction,flags,extra}
       if #objects>=1380 then break end
     end
@@ -124,12 +133,96 @@ local function new_view(p,cmd)
   if near and cmd.action=="delta" and type(cmd.id)=="string" and #cmd.id<=250 then
     for n in cmd.id:gmatch("%d+") do known[tonumber(n)]=true end
   end
+  local held=not near and p.cursor_ghost
+  local item=held and held.name.place_result
   return {list=list,surface=p.surface_index,near=near,seq=cmd.gesture,full=cmd.mode=="full",
+    poles=not near and (p.is_cursor_blueprint() or (item and item.type=="electric-pole")),
     known=known,delta=cmd.action=="delta",alt=cmd.on==true,robots=cmd.value==1}
+end
+-- Keep mobile units out of the chunk signatures. Only send current positions
+-- within live radar coverage. One response replaces the previous snapshot.
+local function units(p,cmd)
+  local a,b=Camera.input(p,cmd,true),Camera.input(p,cmd)
+  if not cmd.world or not a or not b or b.x<a.x or b.y<a.y or b.x-a.x>1200 or b.y-a.y>1200 then return end
+  local types,rows,index,live={},{},{},{}
+  local budget=0
+  local function visible(pos)
+    local cx,cy=math.floor(pos.x/32),math.floor(pos.y/32)
+    local key=cx*65536+cy
+    if live[key]==nil then live[key]=p.force.is_chunk_visible(p.surface,{cx,cy}) end
+    return live[key]
+  end
+  for _,e in ipairs(p.surface.find_entities_filtered{area={a,b},type={"unit","spider-unit","segmented-unit"},limit=1600}) do
+    local pos=e.position
+    if visible(pos) then
+      local id=index[e.name]
+      if not id then
+        id=#types+1
+        index[e.name]=id
+        types[id]=e.name
+        budget=budget+#e.name+4
+      end
+      rows[#rows+1]={id,e.unit_number or 0,math.floor(pos.x*64+.5),math.floor(pos.y*64+.5)}
+      budget=budget+45
+      if budget>44000 then break end
+    end
+  end
+  local result={seq=cmd.gesture,surface=p.surface.name,types=types,units=rows,tick=game.tick}
+  if #rows>32 then
+    result.packed=helpers.encode_string(helpers.table_to_json(rows))
+    result.units=nil
+    budget=#result.packed+budget-#rows*45
+  end
+  -- Only detailed views ask for moving machine parts. Keep the per-chunk
+  -- arm as a fallback in very dense factories and for older clients.
+  if cmd.value==2 or cmd.value==3 then
+    local function q(v) return math.floor(v*64+.5) end
+    local arms,bots={},{}
+    result.arms=arms
+    -- Docking is independent of the browser's "show robots" preference.
+    local ports={}
+    result.ports=ports
+    for _,e in ipairs(p.surface.find_entities_filtered{area={a,b},type="roboport",limit=64}) do
+      local pos=e.position
+      if visible(pos) and e.force==p.force then
+        local bay=e.get_inventory(defines.inventory.roboport_robot)
+        if bay and bay.valid then
+          budget=budget+42
+          if budget>44000 then break end
+          ports[#ports+1]={q(pos.x),q(pos.y),bay.get_item_count()}
+        end
+      end
+    end
+    if cmd.value==3 then
+      result.robots=bots
+      for _,e in ipairs(p.surface.find_entities_filtered{area={a,b},type={"logistic-robot","construction-robot"},limit=180}) do
+        local pos=e.position
+        if visible(pos) then
+          budget=budget+80+#e.name
+          if budget>44000 then break end
+          bots[#bots+1]={e.name,e.unit_number or 0,q(pos.x),q(pos.y),math.floor(e.orientation*16+.5)%16,
+            e.type=="construction-robot" and 1 or 0,Frames.has(e.prototype)}
+        end
+      end
+    end
+    for _,e in ipairs(p.surface.find_entities_filtered{area={a,b},type="inserter",limit=240}) do
+      local pos=e.position
+      if visible(pos) then
+        local stack=e.held_stack
+        local held=stack and stack.valid_for_read and stack.name or nil
+        budget=budget+52+(held and #held or 0)
+        if budget>44000 then break end
+        local h=e.held_stack_position
+        arms[#arms+1]={q(pos.x),q(pos.y),q(h.x-pos.x),q(h.y-pos.y),held}
+      end
+    end
+  end
+  return result
 end
 function Atlas.page(p,cmd)
   if type(cmd.page)~="number" or cmd.page%1~=0 or cmd.page<0 or cmd.page>1700 then return end
   if cmd.mode=="belts" then return Belts.read(p,cmd) end
+  if cmd.mode=="units" then return units(p,cmd) end
   if cmd.page==0 then
     snapshot=new_view(p,cmd)
     -- Sweep on starting a view. Continuous panning can cancel every last
@@ -185,7 +278,7 @@ function Atlas.page(p,cmd)
         if view.delta then entry.rev=rev end
       else
         if view.near then cache[key]=nil end
-        if visible then entry.marks=Map.marks(p,x,y) end
+        if visible then entry.marks=Map.marks(p,x,y,view.poles) end
         local raw=p.force.get_chunk_chart(p.surface,loc)
         entry.chart=raw and helpers.encode_string(raw) or nil
       end

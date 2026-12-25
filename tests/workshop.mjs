@@ -108,6 +108,7 @@ export async function checkWorkshop(check, start, reach, file, fetchOrders) {
   console.log("PASS logistic trash, group link, unlink and removal without changing the existing requests");
   const arm = ok(await station(-14.5, -5.5));
   assert.equal(arm.kind, "inserter");
+  assert(!arm.device.controls.some(c=>/^pickup_from_.*_lane$/.test(c.key)));
   assert.equal(arm.device.arm.custom, !!fixture.workshop.bob);
   const limit = arm.device.controls.find((c) => c.key === "inserter_stack_size_override").max;
   assert(limit >= 1 && limit < 255);

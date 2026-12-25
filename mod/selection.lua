@@ -87,10 +87,10 @@ end
 
 -- Keep the original entity numbers. Factorio renumbers the retained entries
 -- and prunes wire endpoints that belonged to removed entries.
-function Selection.blueprint(p,s,stack)
+function Selection.blueprint(p,s,stack,trains)
   if s.x2-s.x1>256 or s.y2-s.y1>256 then return nil,"large" end
   local sources=stack.create_blueprint{surface=p.surface,force=p.force,area=Selection.area(s),
-    include_entities=true,include_modules=true,include_fuel=false,include_trains=false}
+    include_entities=true,include_modules=true,include_fuel=false,include_trains=trains==true}
   if not stack.is_blueprint_setup() then return nil,"empty-area" end
   if stack.get_blueprint_entity_count()>32768 then return nil,"large" end
   if s.size==0 then return sources end

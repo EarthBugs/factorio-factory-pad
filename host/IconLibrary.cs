@@ -15,7 +15,7 @@ namespace FactoryPad
     // Created once per paired connection. Only the local, live game supplies
     // an installation path. The client can ask for prototype names, never a
     // file, pack, extension or subdirectory. No image is written to disk.
-    internal sealed class IconLibrary
+    internal sealed partial class IconLibrary
     {
         static readonly Dictionary<string,string> Files = KnownFiles();
         readonly Dictionary<string,string> cache = new Dictionary<string,string>(StringComparer.Ordinal);

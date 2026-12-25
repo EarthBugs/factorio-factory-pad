@@ -100,7 +100,7 @@ internal static class Checks
         var asm = typeof(Dashboard).Assembly;
         string[] names = asm.GetManifestResourceNames();
         Assert(names.Contains("Web/stream.js"), "streaming player");
-        foreach (string path in new[] { "Web/index.html", "Web/gestures.js", "Web/panel.js", "Web/atlas.js", "Web/drawers.js", "Web/networks.js", "Web/review.js", "Web/plans.js", "Web/station.js", "Web/overview.js", "Web/transport.js", "Web/world.js", "Web/buildings.js", "Web/widgets.js", "Web/machines.js", "Web/game-icons.js", "Web/belt-items.js", "Web/icons-logistics.js", "Web/icons-factory.js", "Web/icons-materials.js", "Web/icons-tools.js", "Web/locale.js", "Web/app.css", "Web/app.js", "Web/logo.svg", "Licenses/QRCoder.txt", "Licenses/FactoryPad.txt", "Licenses/DotNet.txt" })
+        foreach (string path in new[] { "Web/index.html", "Web/gestures.js", "Web/panel.js", "Web/atlas.js", "Web/drawers.js", "Web/networks.js", "Web/review.js", "Web/trains.js", "Web/guides.js", "Web/plans.js", "Web/station.js", "Web/overview.js", "Web/transport.js", "Web/world.js", "Web/buildings.js", "Web/widgets.js", "Web/machines.js", "Web/game-icons.js", "Web/lod.js", "Licenses/libwebp.txt", "Web/belt-items.js", "Web/icons-logistics.js", "Web/icons-factory.js", "Web/icons-materials.js", "Web/icons-tools.js", "Web/locale.js", "Web/app.css", "Web/app.js", "Web/logo.svg", "Licenses/QRCoder.txt", "Licenses/FactoryPad.txt", "Licenses/DotNet.txt" })
             Assert(names.Contains(path), path);
         Assert(names.All(n => n.StartsWith("Web/") || n.StartsWith("Licenses/")), "unexpected assembly resource");
         Console.WriteLine("PASS self-contained assets and licenses");

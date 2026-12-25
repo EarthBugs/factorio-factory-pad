@@ -3,6 +3,7 @@
 -- may be linked to it. Add a private section instead.
 local Labels=require("catalog")
 local Requests={}
+local Slots=require("slot_state")
 local window=24
 local function integer(v,a,b) return type(v)=="number" and v%1==0 and v>=a and v<=b end
 local members={
@@ -60,7 +61,7 @@ local function signal(kind,name)
   if list and type(name)=="string" then return list[name] end
 end
 function Requests.read(p,e,state)
-  local d,s,filters=current(e,state)
+  local d,s,filters,sets,point=current(e,state)
   if not d then return end
   d.rows={}
   local rows={}
@@ -85,6 +86,7 @@ function Requests.read(p,e,state)
     d.rows[#d.rows+1]={slot=i,kind=kind,id=v.name,name=name,quality=v.quality,op=v.comparator,
       min=f.min or 0,max=f.max}
   end
+  Slots.requests(e,d,point)
   return d
 end
 function Requests.edit(e,state,cmd)

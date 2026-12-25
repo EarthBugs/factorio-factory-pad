@@ -143,6 +143,8 @@ export class Review {
     this.busy = false;
     this.path = null;
     this.box.hidden = this.ink.hidden = this.bar.hidden = true;
+    $("wireHint").hidden = true;
+    if (this.guides) this.guides.wireCache=null;
     this.map.grid = false;
     $("player").classList.remove("reviewing");
   }
@@ -208,6 +210,7 @@ export class Review {
       if (this.rev !== rev) return;
       this.data = result;
       if (mode === "blueprint") {
+        this.guides?.prepareWires(result);
         this.setCenter(target);
         this.bounds();
       }
@@ -244,6 +247,7 @@ export class Review {
   setCenter(point) {
     const [gx, gy, x, y] = this.data.snap;
     this.center = { x: snapped(point.x, gx, x), y: snapped(point.y, gy, y) };
+    this.guides?.alignBlueprint(this.data, this.center);
     if (this.conflict && (this.center.x !== this.conflict.x || this.center.y !== this.conflict.y))
       this.clearConflict();
   }
@@ -704,8 +708,9 @@ export class Review {
       }
     }
     if (plan && this.data?.parts) {
+      this.guides?.blueprint(g, this.data, center, false);
       let index = 0;
-      for (const [id, u, v, dir] of this.data.parts) {
+      for (const [id, u, v, dir, extra] of this.data.parts) {
         index++;
         const blocked = this.conflict?.marks.has(index);
         const pr = this.data.types[id - 1];
@@ -720,7 +725,7 @@ export class Review {
           g.save();
           g.translate(p.x, p.y);
           g.scale(px / 32, px / 32);
-          drawObject(g, pr, dir, 0, 0);
+          drawObject(g, pr, dir, 0, 0, {preview:true,out:extra?.out});
           g.restore();
         }
         g.fillStyle = blocked ? "#ff552482" : "#81fd7047";
@@ -740,6 +745,9 @@ export class Review {
       g.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
       g.setLineDash([]);
     }
+    // Ports sit right on the boundary of the outermost machines. The
+    // selection outline must not strike through a directional marker.
+    if (plan && this.data?.parts) this.guides?.blueprint(g, this.data, center, true);
     this.bar.hidden = !!this.drag;
     if (!this.bar.hidden) {
       const end = this.map.pixel(center.x + extent.x2, center.y + extent.y2);

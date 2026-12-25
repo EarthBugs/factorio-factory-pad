@@ -142,6 +142,13 @@ namespace FactoryPad
                 revision++;
             }
         }
+        internal void AddDevice(IPAddress address)
+        {
+            lock (gate)
+            {
+                if (!subnets.Allows(address)) SetSubnets(subnets.Text+","+address+"/32");
+            }
+        }
         void ApplySubnets(SubnetExemptions next)
         {
             if (next.Text==subnets.Text) return;

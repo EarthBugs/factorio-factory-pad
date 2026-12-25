@@ -35,6 +35,48 @@ export function wireAnchor(pin, color) {
   if (!pin || pin > 4 || color === 3) return anchor;
   return [anchor[0] + (color === 1 ? -1 : 1) * (pin === 1 ? 0.31 : 0.47), anchor[1]];
 }
+// Use the same north-facing coordinates for the live map, a ghost in the
+// world, the build cursor and blueprint parts. Offsets are measured in tiles.
+export function drawPorts(g, x, y, scale, dir, ports, mirror = false) {
+  if (!ports?.length || scale < 4) return;
+  const size = Math.max(3.3, Math.min(19, scale * 0.325));
+  g.save();
+  g.translate(x, y);
+  g.rotate(((dir - (dir % 4)) * Math.PI) / 8);
+  if (mirror) g.scale(-1, 1);
+  g.lineJoin = "round";
+  for (const row of ports) {
+    const i = dir % 4 === 2 && row.length >= 7 ? 4 : 0;
+    const kind = row[3];
+    g.save();
+    g.translate(row[i] * scale, row[i + 1] * scale);
+    g.rotate((row[i + 2] * Math.PI) / 8);
+    if (kind) g.translate(0, -0.48 * scale);
+    if (kind === 1) g.rotate(Math.PI);
+    g.fillStyle = kind ? "#20dafa" : "#ffe821";
+    // Two interlocking triangles show a through-pipe. Pointing into the
+    // building and out of it must remain distinguishable at small sizes.
+    const dual = kind === 3;
+    for (let n = 0; n < (dual ? 2 : 1); n++) {
+      if (n) g.rotate(Math.PI);
+      const tip = dual ? -0.52 : 0;
+      g.beginPath();
+      g.moveTo(tip * size, -0.58 * size);
+      g.lineTo((tip + (dual ? 0.51 : 1)) * size, 0.39 * size);
+      g.lineTo((dual ? -1.16 : -1) * size, 0.39 * size);
+      g.closePath();
+      g.strokeStyle = "#121516ed";
+      g.lineWidth = Math.max(2.2, size * 0.31);
+      g.stroke();
+      g.fill();
+      g.strokeStyle = kind ? "#0589ba" : "#ed8a19";
+      g.lineWidth = Math.max(0.7, size * 0.12);
+      g.stroke();
+    }
+    g.restore();
+  }
+  g.restore();
+}
 function dot(g, x, y, r, fill, border) {
   g.beginPath();
   g.arc(x, y, r, 0, 2 * Math.PI);
@@ -647,18 +689,20 @@ function artillery(g, paint) {
   dot(g, 0, 15, 7, "#6b6a58", "#373a32");
   for (const x of [-12, 12]) for (const y of [-19, 21]) bolt(g, x, y, 2.2);
 }
+export function polePin(id, w) {
+  return id === "small-electric-pole"
+    ? 1
+    : id === "medium-electric-pole"
+      ? 2
+      : id === "big-electric-pole"
+        ? 3
+        : id === "substation" || w > 1
+          ? 4
+          : 2;
+}
 function pole(g, id, w) {
   g.lineJoin = "round";
-  const cls =
-    id === "small-electric-pole"
-      ? 1
-      : id === "medium-electric-pole"
-        ? 2
-        : id === "big-electric-pole"
-          ? 3
-          : id === "substation" || w > 1
-            ? 4
-            : 2;
+  const cls = polePin(id, w);
   const h = -anchors[cls][1] * 32;
   if (cls === 4) {
     // Oil-filled transformer between two banks of ribbed radiators.

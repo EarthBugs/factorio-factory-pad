@@ -23,7 +23,7 @@ if(($Phone -or $Machines) -and !$LiveFixture){throw 'Pass -LiveFixture for the d
 if ($Machines -and ($DataOnly -or $Phone)) {throw 'The native panel test needs the Windows app.'}
 $cases=if($Pocket){@('pairing','simple-pc','plans','paste','quickbar','networks','picker','mobile','drawers','panels','logic','feedback','live','workshop-ui')}elseif($Machines){@('machine')}elseif($Phone){@('mobile')}elseif($LiveFixture){@('live')}elseif($DataOnly){@('gestures.test','access','pairing')}else{@('gestures.test','access','pairing','layout')}
 if (!$LiveFixture) { $cases += 'paste-layout' }
-if ($Pocket) { $cases += 'background' }
+if ($Pocket) { $cases += 'rail-ui','plan-guides','connection-guides','background' }
 Push-Location $root
 try{
     foreach($case in $cases){

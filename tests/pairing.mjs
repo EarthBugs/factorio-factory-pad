@@ -56,7 +56,7 @@ try {
   assert.equal((await host.command("P")).required, false);
   assert.deepEqual(await pref(), { requirePairingCode: false, subnetExemptions: "" });
   await waitForField(a, false);
-  if (native) await waitGame((s) => s.pairing === false, "script P updates runtime-per-user setting");
+  if (native) await waitGame((s) => s.pairing === false, "script P updates QR panel preference");
   await shot(a, script ? "no-code-ps" : "no-code-exe");
   await a.click("#join");
   await a.waitForSelector("#player");
@@ -68,7 +68,7 @@ try {
   console.log("PASS default on, no browser write route, P disables code and keeps exclusive control");
   if (native) {
     await gameSetting("PAIR");
-    await waitGame((s) => s.pairing === true, "real Factorio per-player setting switched to require a code");
+    await waitGame((s) => s.pairing === true, "Factorio switched to require a code");
   } else assert.equal((await host.command("P")).required, true);
   await waitForField(a, true);
   await waitPref("requirePairingCode", true);

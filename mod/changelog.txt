@@ -1,4 +1,24 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.0
+Date: 2026-12-25
+  Features:
+    - Load original building art from the local game, expansions and installed mods in Simple mode. Zoom and rendering performance independently adjust image detail and animation sampling.
+    - Adjust the map detail threshold per browser. Higher detail needs a sustained 60 FPS. A tip appears once per visit if map rendering falls below 30 FPS.
+    - Roboport antennas spin independently. Hangar doors now react to changes in the docked robot count.
+    - Show live unit markers and nests in Simple mode. ALT arrows follow the real port directions.
+    - Highlight missing ingredients, full outputs, pending deliveries and logistics shortages in machine drawers.
+    - Manage pairing and subnet exemptions below the QR code. Accept a request to remember a single private IP, or use the temporary console to allow it for one session only.
+    - Manage trains in Simple mode. Find a train on the map, check its cargo and route, update its schedule, add a temporary stop or switch between automatic and manual.
+    - Preview building ranges, inserter pickup and drop positions, and track alignment for stations, signals and rolling stock. Place locomotives and wagons as ghosts.
+    - See saved copper wires, potential outside connections and out-of-reach poles before building, pasting or placing blueprints.
+    - Toggle ALT for item output and fluid flow arrows on machines, ghosts, the build cursor and blueprint previews.
+    - Follow a step-by-step setup guide in the game when the Windows helper is missing. Copy the download address and Steam launch option from the guide.
+    - Update, repair or uninstall the optional Windows sign-in helper from Setup-FactoryPad.cmd. The in-game button now warns if the helper version does not match.
+  Changes:
+    - Choose Simple or Stream on any device. The bilingual setup wizard can install the bundled mod, suggest a network and launch one session or set up sharing at sign-in.
+    - FactoryPad now uses the MITNC-1.0 license.
+    - Removed inserter lane controls. Pickup and drop tiles, filters and supported offsets are unchanged.
+---------------------------------------------------------------------------------------------------
 Version: 0.2.0
 Date: 2026-12-22
   Features:

@@ -45,6 +45,7 @@ internal sealed class GameLink(int port, Func<int, IGameWindow?> locate) : IDisp
     private volatile IGameWindow? window;
     private volatile GameState? state;
     public GameState? State => state;
+    internal int Port => port;
     public IGameWindow? Window => window;
     internal volatile bool AllowBackground;
     internal bool Usable(IGameWindow current, bool video) =>

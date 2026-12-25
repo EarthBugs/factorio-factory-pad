@@ -4,6 +4,7 @@ local Catalog = require("catalog")
 local Camera = require("camera")
 local Station = require("station")
 local Atlas = require("atlas")
+local Frames = require("frames")
 local Ops = require("operations")
 local Draft = require("draft")
 local Networks = require("networks")
@@ -11,47 +12,36 @@ local Overview = require("overview")
 local Plans = require("plans")
 local World = require("world")
 local Share = require("sharing")
+local Guides = require("guides")
+local Trains = require("trains")
 local session, last_seq
 -- Deliberately not in storage. Loading a map must not import the author's
 -- network preference, and the local settings channel must not steal FP1.
-local code_setting="factory-pad-require-pairing-code"
-local subnet_setting="factory-pad-subnet-exemptions"
-local local_settings={[code_setting]={},[subnet_setting]={}}
+local local_settings={code={},ranges={}}
 
 local function player()
   if game.is_multiplayer() or #game.connected_players ~= 1 then return end
   return game.connected_players[1]
 end
 
-script.on_event(defines.events.on_runtime_mod_setting_changed,function(e)
-  if e.setting=="factory-pad-show-button" then
-    local p=player()
-    if p then Share.setting(p) end
-    return
-  end
-  local state=local_settings[e.setting]
-  if not state or e.setting_type~="runtime-per-user" then return end
-  local p=player()
-  if not p or e.player_index~=p.index or state.mirrored==nil then return end
-  local value=p.mod_settings[e.setting].value
-  -- A second change can arrive before the previous host reply has been
-  -- acknowledged. Keep the latest choice even if it equals the old mirror.
-  if value~=state.mirrored or state.pending~=nil then state.pending=value end
-end)
+function Share.change(name,value)
+  local state=local_settings[name]
+  if state.mirrored~=nil then state.pending=value end
+end
 
 local function sync_setting(p,name,value,force)
   local state=local_settings[name]
   if force or value==state.pending then state.pending=nil end
   if state.pending~=nil then return state.pending end
   state.mirrored=value
-  if p.mod_settings[name].value~=value then p.mod_settings[name]={value=value} end
+  Share.preference(p,name,value,force)
   return value
 end
 
 local function pairing(p,e)
   local token,bit,mode=e.payload:match("^FPSET:(%x+):([01])([!?])$")
   if not token or #token~=32 then return end
-  local required=sync_setting(p,code_setting,bit=="1",mode=="!")
+  local required=sync_setting(p,"code",bit=="1",mode=="!")
   helpers.send_udp(e.source_port,"FPSET:"..token..":"..(required and "1" or "0"),p.index)
 end
 
@@ -59,7 +49,7 @@ local function sync_subnets(p,e)
   local token,mode,value=e.payload:match("^FPNET:(%x+):([!?~])([0-9%.,/ ]*)$")
   if not token or #token~=32 or #value>640 then return end
   if mode=="~" then p.print({"factory-pad.invalid-subnet"}) end
-  local current=sync_setting(p,subnet_setting,value,mode~="?")
+  local current=sync_setting(p,"ranges",value,mode~="?")
   if #current>640 or current:find("[^0-9%.,/;%s]") then current="invalid" end
   helpers.send_udp(e.source_port,"FPNET:"..token..":"..current,p.index)
 end
@@ -86,7 +76,7 @@ end
 
 local function status(p)
   local pos = p.position
-  return {remote=remote(p), pocket=2, tick=game.tick, x=pos.x, y=pos.y, zoom=p.zoom,
+  return {remote=remote(p), pocket=3, tick=game.tick, x=pos.x, y=pos.y, zoom=p.zoom,
           w=p.display_resolution.width, h=p.display_resolution.height, density=p.display_density_scale,
           item=cursor(p), dir=Ops.direction(), gui=p.opened_gui_type or 0, surface=p.surface.name,
           undo=p.undo_redo_stack.get_undo_item_count(),
@@ -109,16 +99,19 @@ local function dispatch(p, cmd)
     end
   elseif remote(p) then
     if cmd.op=="pocket" then
-      local fn=cmd.action=="network" and (cmd.mode=="slot" and Station.stock or
+      local fn=cmd.action=="guide" and Guides.request or
+        cmd.action=="train" and Trains.request or
+        cmd.action=="network" and (cmd.mode=="slot" and Station.stock or
         cmd.mode=="attached" and Station.channel or Networks.read) or
         (cmd.action=="alerts" or cmd.action=="surfaces") and World.read or
         cmd.action=="quick" and Catalog.quick or cmd.action=="plans" and Plans.request or
         (cmd.action=="research" or cmd.action=="statistics") and Overview.read or Draft.request
-      local ok,data=pcall(fn,p,cmd,cursor(p))
+      local ok,data=pcall(fn,p,cmd,cursor(p),Ops.direction())
       if not ok then
         log("FactoryPad pocket: "..tostring(data))
         data={error="unsupported"}
       elseif cmd.action=="surfaces" and cmd.mode=="switch" and not data.error then
+        Trains.reset()
         Camera.reset()
         Station.reset()
         Atlas.reset()
@@ -134,6 +127,7 @@ local function dispatch(p, cmd)
       return nil,nil,nil,nil,data
     end
     if cmd.op=="leave" then
+      Trains.reset()
       Draft.reset()
       Plans.reset()
       Networks.reset()
@@ -179,6 +173,13 @@ local function dispatch(p, cmd)
   end
 end
 
+script.on_event(defines.events.on_gui_checked_state_changed,function(e)
+  local p=player()
+  local el=e.element
+  if p and p.index==e.player_index and el.valid and el.get_mod()==script.mod_name and el.name=="factory_pad_code" then
+    Share.change("code",el.state)
+  end
+end)
 script.on_event(defines.events.on_gui_click,function(e)
   local p=player()
   if p and p.index==e.player_index and e.element.valid and e.element.get_mod()==script.mod_name then
@@ -196,6 +197,7 @@ end)
 script.on_event(defines.events.on_udp_packet_received, function(e)
   local p = player()
   if not p or e.player_index ~= p.index or #e.payload > 1024 then return end
+  if e.payload:sub(1,6)=="FPART:" then Frames.reply(p,e);return end
   if e.payload:sub(1,5)=="FPUI:" then Share.receive(p,e);return end
   if e.payload:sub(1,6)=="FPSET:" then pairing(p,e);return end
   if e.payload:sub(1,6)=="FPNET:" then sync_subnets(p,e);return end
@@ -206,6 +208,7 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
   if session ~= cmd.nonce then
     if cmd.op ~= "ping" then return end
     session, last_seq = cmd.nonce, -1
+    Trains.reset()
     Camera.reset()
     Station.reset()
     Atlas.reset()

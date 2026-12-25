@@ -1,0 +1,132 @@
+-- Repeatable moving-machine load. Never runs inside a user save.
+local patrol={"small-biter","medium-biter","big-spitter","big-biter"}
+local function place(s,p,name,x,y,d)
+  return assert(s.create_entity{name=name,position={x,y},direction=d or 0,force=p.force},name)
+end
+script.on_event(defines.events.on_player_created,function(ev)
+  local p=game.get_player(ev.player_index)
+  local s=p.surface
+  s.request_to_generate_chunks({0,0},3)
+  s.force_generate_chunk_requests()
+  for _,e in pairs(s.find_entities_filtered{area={{-50,-42},{50,42}}}) do
+    if e.valid and e.type~="character" then e.destroy() end
+  end
+  local tiles={}
+  for x=-50,49 do for y=-42,41 do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
+  s.set_tiles(tiles)
+  p.teleport({1,0})
+  p.force.chart(s,{{-64,-64},{64,64}})
+  p.force.set_cease_fire("enemy",true)
+  game.forces.enemy.set_cease_fire(p.force,true)
+  s.always_day=true
+  -- An isolated power grid keeps the centre row working. Filling a machine's
+  -- buffer alone still reports "not connected to electric network".
+  for x=-35,36,6 do place(s,p,"medium-electric-pole",x+.5,-2.5) end
+  local power=place(s,p,"electric-energy-interface",39,-2)
+  power.electric_buffer_size=100000000
+  power.power_production=1000000
+  storage.line={}
+  local types={"assembling-machine-2","assembling-machine-3","assembling-machine-1"}
+  for i=-9,9 do for j=-7,7 do
+    local x,y=i*4+.5,j*4+.5
+    if math.abs(i)>4 or math.abs(j)>2 or (j==0 and (i<=-3 or i>=2)) then
+      local e=place(s,p,types[(i+j)%3+1],x,y,((i+j)%4)*4)
+      e.set_recipe("iron-gear-wheel")
+      storage.line[#storage.line+1]=e
+    end
+  end end
+  local sample={"texugo-wind-turbine","superheat-gas-boiler","drone-charging-port","boiler","steam-engine",
+    "oil-refinery","chemical-plant","electric-mining-drill","roboport","superheat-gas-boiler","radar",
+    "lab","stone-furnace","electric-furnace"}
+  if script.active_mods["space-age"] then sample[12]="electromagnetic-plant" end
+  for k,name in ipairs(sample) do
+    local e=place(s,p,name,((k-1)%7-3)*5+.5,k<=7 and -7.5 or 7.5,k==10 and 4 or 0)
+    if name=="roboport" then storage.hub=e end
+  end
+  -- Five identical motors, different pickup and drop radii. The test copy
+  -- alone permits custom vectors, even with Bob's Inserters disabled.
+  storage.arms={}
+  for i,r in ipairs{{1,2},{2,1},{1,3},{3,1},{2,3}} do
+    local x=(i-3)*3-.5
+    local src=place(s,p,"steel-chest",x,.5-r[1])
+    local dst=place(s,p,"steel-chest",x,.5+r[2])
+    local arm=place(s,p,"inserter",x,.5)
+    arm.pickup_position=src.position
+    arm.drop_position=dst.position
+    assert(arm.pickup_position.y==.5-r[1] and arm.drop_position.y==.5+r[2] and r[1]~=r[2])
+    storage.arms[i]={src=src,dst=dst,arm=arm,total=0}
+  end
+  storage.hub.energy=100000000
+  storage.launches=0
+  storage.stock=place(s,p,"passive-provider-chest",-7.5,-3.5)
+  storage.sink=place(s,p,"requester-chest",7.5,-3.5)
+  local point=storage.sink.get_logistic_point(defines.logistic_member_index.logistic_container)
+  local section=point.get_section(1) or point.add_section()
+  section.set_slot(1,{value={type="item",name="copper-plate",quality="normal"},min=40})
+  storage.bugs={}
+  p.print("中排从左到右，抓取 → 放下（格）  1 → 2    2 → 1    1 → 3    3 → 1    2 → 3。上方运铜板，下方有虫子。")
+  log("LOD samples ready")
+end)
+script.on_nth_tick(1,function()
+  if not storage.line then return end
+  for _,r in ipairs(storage.arms) do
+    if r.arm.valid then r.arm.energy=100000 end
+    if game.tick%60==0 then
+      if r.src.valid and r.src.get_item_count("iron-plate")<10 then r.src.insert{name="iron-plate",count=40} end
+      if r.dst.valid then r.total=r.total+r.dst.remove_item{name="iron-plate",count=50} end
+    end
+  end
+  if storage.hub.valid then
+    storage.hub.energy=100000000
+    -- Releasing the fleet together makes all five robots overlap in flight.
+    if storage.launches<5 and game.tick%50==0 then
+      storage.launches=storage.launches+storage.hub.get_inventory(defines.inventory.roboport_robot).insert{name="logistic-robot",count=1}
+    end
+  end
+  if game.tick%60==0 then
+    if storage.stock.valid and storage.stock.get_item_count("copper-plate")<50 then storage.stock.insert{name="copper-plate",count=100} end
+    if storage.sink.valid then storage.sink.remove_item{name="copper-plate",count=100} end
+  end
+  -- Unattached enemy units can despawn in a long session. Keep all four
+  -- patrols present, even when the headless engine runs at thousands of UPS.
+  for i,name in ipairs(patrol) do
+    local t=game.tick/(script.test_arg=="fp-data" and 1300 or 80)+i*1.6
+    local pos={i*4-10+math.cos(t)*1.45,4.6+math.sin(t)*.42}
+    local bug=storage.bugs[i]
+    if not bug or not bug.valid then
+      storage.bugs[i]=assert(game.surfaces[1].create_entity{name=name,position=pos,force="enemy"})
+    else bug.teleport(pos) end
+  end
+  for _,e in ipairs(storage.line) do
+    if e.valid then
+      e.energy=1000000
+      if game.tick%60==0 then
+        e.get_inventory(defines.inventory.crafter_input).insert{name="iron-plate",count=10}
+        e.get_output_inventory().clear()
+      end
+    end
+  end
+  if game.tick%120==0 then
+    if script.test_arg=="fp-data" then
+      local working=0
+      for _,a in ipairs(storage.line) do if a.valid and a.status==defines.entity_status.working then working=working+1 end end
+      local delivered={}
+      for i,r in ipairs(storage.arms) do delivered[i]=r.total end
+      helpers.write_file("fixture.json",helpers.table_to_json{scenario="pad-test",working=working,delivered=delivered,
+        bugs=game.surfaces[1].count_entities_filtered{type="unit",area={{-9,3},{9,6}}},
+        flying=game.surfaces[1].count_entities_filtered{type="logistic-robot"},seed=tostring(game.surfaces[1].map_gen_settings.seed),
+        pocket=true,tick=game.tick,width=1920,height=1080,lod=#storage.line},false)
+    end
+  end
+end)
+if script.test_arg=="fp-data" then
+  script.on_event(defines.events.on_udp_packet_received,function(e)
+    if e.payload=="PAD-TEST-DOCK:"..tostring(game.surfaces[1].map_gen_settings.seed) then
+      storage.hub.get_inventory(defines.inventory.roboport_robot).insert{name="construction-robot",count=1}
+    end
+    if e.payload=="PAD-TEST-FINISH:"..tostring(game.surfaces[1].map_gen_settings.seed) then
+      log("FACTORYPAD POCKET PASS")
+      script.finish_test(true)
+    end
+  end)
+end

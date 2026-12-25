@@ -32,7 +32,7 @@
             spellcheck="false"
             required
           />
-          <div class="choice" hidden>
+          <div class="choice">
             <button type="button" data-mode="touch"><i data-icon="grid"></i>简洁模式</button
             ><button type="button" data-mode="desktop"><i data-icon="mouse"></i>串流模式</button>
           </div>
@@ -56,8 +56,8 @@
         <button
           data-do="alt"
           id="altMode"
-          title="显示机器内容物"
-          aria-label="显示机器内容物"
+          title="显示机器内容物和输入输出方向"
+          aria-label="显示机器内容物和输入输出方向"
           aria-pressed="false"
           hidden
         >
@@ -102,6 +102,9 @@
           </div>
         </aside>
         <aside id="targeting" hidden><span></span><button data-do="cancelTarget">取消</button></aside>
+        <aside id="placeHint" class="mapOrder" hidden><span></span><button class="good">确认放置</button></aside>
+        <aside id="wireHint" class="mapOrder" hidden><span></span></aside>
+        <aside id="trainTarget" class="mapOrder" hidden></aside>
         <div id="feedback" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
         <canvas id="lens" width="224" height="224" aria-hidden="true" hidden></canvas>
         <aside id="zoom">
@@ -144,6 +147,7 @@
             <button data-do="home"><i data-icon="locate"></i>定位</button>
             <button data-do="statistics"><i data-icon="stats"></i>统计</button>
             <button data-do="research"><i data-icon="science"></i>科研</button>
+            <button data-do="trains"><i data-icon="rail"></i>列车</button>
           </div>
           <div class="quickHeading">
             <strong>快捷栏</strong>
@@ -219,6 +223,7 @@
           </section>
           <section id="net" class="sheet" hidden></section>
           <section id="overview" class="sheet" hidden></section>
+          <section id="trains" class="sheet" hidden></section>
           <section id="world" class="sheet" hidden></section>
           <section id="numberPad" class="sheet" hidden>
             <div class="heading">
@@ -266,9 +271,16 @@
               ><button data-quality="detail">高清</button>
             </div>
             <div id="touchHelp">
+              <div class="lodSetting">
+                <label for="lodThreshold">地图细节切换时机</label>
+                <output id="lodValue" for="lodThreshold">100%</output>
+                <input id="lodThreshold" type="range" min="50" max="200" step="5" value="100">
+                <div><span>更早 · 更清晰</span><span>更晚 · 更省性能</span></div>
+                <small>100% 平衡贴图与屏幕像素。达到 60 FPS 才会提升细节。设置只保存在此浏览器。</small>
+              </div>
               <div class="mapOptions">
                 <button data-do="robots" id="showRobots" aria-pressed="false">显示机器人</button>
-                <button data-do="alt" aria-pressed="false">显示机器内容物</button>
+                <button data-do="alt" aria-pressed="false">显示内容物和输入输出方向</button>
               </div>
               <dl id="keyHelp">
                 <dt>键盘与鼠标</dt>
