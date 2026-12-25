@@ -25,7 +25,10 @@ local function describe(pr,q)
   local t=pr.type
   if t=="electric-pole" then return {power=pr.get_supply_area_distance(q),wire=pr.get_max_wire_distance(q),auto=pr.auto_connect_up_to_n_wires}
   elseif t=="beacon" then return {effect=pr.get_supply_area_distance(q)}
-  elseif t=="roboport" then return {logistic=pr.logistic_radius,construction=pr.construction_radius}
+  elseif t=="roboport" then
+    local r=pr.logistic_parameters
+    return {logistic=r.logistic_radius,construction=r.construction_radius,
+      link=math.max(r.logistic_radius,r.logistics_connection_distance or 0)}
   elseif t=="inserter" then return {pick=vector(pr.inserter_pickup_position),drop=vector(pr.inserter_drop_position)}
   elseif t=="mining-drill" then return {mine=pr.get_mining_drill_radius(q)}
   elseif t=="agricultural-tower" then return {farm=pr.agricultural_tower_radius}

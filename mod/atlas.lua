@@ -159,6 +159,7 @@ local function new_view(p,cmd)
   local item=held and held.name.place_result
   return {list=list,surface=p.surface_index,near=near,seq=cmd.gesture,full=cmd.mode=="full",
     poles=not near and (p.is_cursor_blueprint() or (item and item.type=="electric-pole")),
+    tl=tl,br=br,
     known=known,delta=cmd.action=="delta",alt=cmd.on==true,robots=cmd.value==1}
 end
 -- Keep mobile units out of the chunk signatures. Only send current positions
@@ -282,11 +283,14 @@ function Atlas.page(p,cmd)
   if not view or view.seq~=cmd.gesture or view.surface~=p.surface_index then return {restart=true} end
   local i=cmd.page+1
   local result={chunks={},seq=view.seq,near=view.near,page=cmd.page,surface=view.surface,beltVersion=1}
+  if cmd.page==0 and cmd.code=="ports" then
+    result.ports=Map.ports(p,view.tl,view.br)
+  end
   if p.physical_surface_index==view.surface then
     local pos=p.physical_position
     result.player={pos.x,pos.y}
   end
-  local budget=0
+  local budget=result.ports and #helpers.table_to_json(result.ports) or 0
   while i<=#view.list and #result.chunks<(view.near and 4 or 18) do
     local chunk=view.list[i]
     local x,y=chunk.x,chunk.y
@@ -330,11 +334,17 @@ function Atlas.page(p,cmd)
       end
     end
     local cost=#helpers.table_to_json(entry)
-    if budget+cost>45000 and budget>0 then
+    if budget+cost>45000 and #result.chunks>0 then
       cache[key]=nil
       break
     end
     if cost>48000 then entry={x=x,y=y,chart=helpers.encode_string(p.force.get_chunk_chart(p.surface,loc))} end
+    if result.ports and budget+cost>50000 then
+      -- Keep the centre chunk intact even on very dense maps.
+      while #result.ports>0 and budget+cost>50000 do
+        budget=budget-#helpers.table_to_json(table.remove(result.ports))
+      end
+    end
     budget=budget+cost
     result.chunks[#result.chunks+1]=entry
     i=i+1

@@ -19,6 +19,62 @@ const ghost = (pos, pr, dir) => ({
   dir,
   ok: true,
 });
+// Network coverage is square. A charging-only port may link well beyond
+// its own orange area. Index nearby centres once per preview change.
+export function portLinks(parts, center, existing) {
+  const cells = new Map(), seen = new Set(), lines = new Map();
+  let count = 0;
+  let size = 1;
+  for (const nodes of [parts, existing])
+    for (const node of nodes) size = Math.max(size, node[2] * 2);
+  collect: for (const nodes of [parts, existing]) {
+    const preview = nodes === parts;
+    for (const [u, v, reach] of nodes) {
+      const x = preview ? center.x + u : u, y = preview ? center.y + v : v;
+      const id = x + "/" + y;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const a = Math.floor(x / size), b = Math.floor(y / size);
+      for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) {
+        const bucket = cells.get(i + "/" + j);
+        if (!bucket) continue;
+        for (const [xx, yy, r] of bucket) {
+          const dx = x - xx, dy = y - yy;
+          if (Math.max(Math.abs(dx), Math.abs(dy)) > reach + r) continue;
+          // Merge overlapping collinear segments before stroking. Different
+          // dash phases would otherwise fill one another's gaps.
+          const vertical = dx === 0, slope = vertical ? 0 : dy / dx;
+          const key = vertical ? "v/" + x : slope + "/" + (y - slope * x).toFixed(6);
+          if (!lines.has(key)) lines.set(key, []);
+          lines.get(key).push((vertical ? dy : dx) > 0 ? [xx, yy, x, y] : [x, y, xx, yy]);
+          if (++count >= 8192) break collect;
+        }
+      }
+      if (preview) {
+        const key = a + "/" + b;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push([x, y, reach]);
+      }
+    }
+  }
+  const result = [];
+  for (const spans of lines.values()) {
+    const axis = spans[0][0] === spans[0][2] ? 1 : 0;
+    spans.sort((a,b) => a[axis] - b[axis]);
+    let last;
+    for (const span of spans) {
+      if (!last || span[axis] > last[axis+2]) {
+        last = span;
+        result.push(span);
+      } else if (span[axis+2] > last[axis+2]) {
+        last[2] = span[2];
+        last[3] = span[3];
+      }
+    }
+  }
+  return result;
+}
+
 function line(g, x, y, a, b, color, width = 2) {
   g.strokeStyle = color;
   g.lineWidth = width;
@@ -440,6 +496,7 @@ export class Guides {
     this.bar.hidden = true;
     this.layout.clear();
     this.wireCache = null;
+    this.portCache = null;
     clearTimeout(this.timer);
     if (this.map.active) this.map.invalidate();
   }
@@ -469,6 +526,10 @@ export class Guides {
           return;
         }
         this.pr = r.pr;
+        if (this.pr[4].link != null) {
+          this.map.portPreview = true;
+          this.map.refresh(true, 5);
+        }
         if (this.pr[4].wire) this.watchWires(this.pr[4].wire);
         this.quality = r.quality;
         this.bar.hidden = false;
@@ -572,15 +633,41 @@ export class Guides {
   }
   prepareWires(data) {
     data.poles = [];
+    data.ports = [];
     let reach = 0;
     data.parts.forEach(([id, x, y, , extra], n) => {
       const pr = data.types[id - 1];
+      if (pr?.[4]?.link != null) data.ports.push([x, y, pr[4].link]);
       if (pr?.[4]?.wire) {
         reach = Math.max(reach, pr[4].wire);
         data.poles.push([n + 1, pr, x, y, extra?.copper]);
       }
     });
+    this.map.portPreview = data.ports.length > 0;
     this.watchWires(reach);
+    if (!reach && this.map.portPreview) this.map.refresh(true, 5);
+  }
+  paintPorts(g, center, data) {
+    const map = this.map, source = data || this.pr, cache = this.portCache;
+    if (cache?.source !== source || cache.x !== center.x || cache.y !== center.y || cache.live !== map.ports) {
+      const links = portLinks(data?.ports || [[0, 0, this.pr[4].link]], center, map.ports || []);
+      this.portCache = { source, x: center.x, y: center.y, live: map.ports, links };
+    }
+    g.save();
+    g.setLineDash([9, 5]);
+    g.beginPath();
+    for (const [x, y, u, v] of this.portCache.links) {
+      const a = map.pixel(x, y), b = map.pixel(u, v);
+      g.moveTo(a.x, a.y);
+      g.lineTo(b.x, b.y);
+    }
+    g.lineWidth = 4;
+    g.strokeStyle = "#37290099";
+    g.stroke();
+    g.lineWidth = 2;
+    g.strokeStyle = "#ffed38";
+    g.stroke();
+    g.restore();
   }
   paintWires(g, center, data) {
     const map = this.map,
@@ -633,15 +720,8 @@ export class Guides {
     g.save();
     if (s.wire || s.logistic || s.effect) {
       for (const [pr, a, b, angle] of map.coverage || []) {
-        const other = pr[4];
         if (pr[1] !== this.pr[1]) continue;
         range(g, map, { x: a, y: b }, pr, angle, true);
-        const end = map.pixel(a, b);
-        if (s.logistic && Math.max(Math.abs(at.x - a), Math.abs(at.y - b)) <= s.logistic + other.logistic) {
-          g.setLineDash([6, 4]);
-          line(g, x, y, end.x, end.y, amber, 2.3);
-          g.setLineDash([]);
-        }
       }
     }
     range(g, map, at, this.pr, dir);
@@ -667,6 +747,7 @@ export class Guides {
     } else zone(g, x, y, w, h, color);
     icons(g, map, at, this.pr, dir);
     if (s.wire) this.paintWires(g, at);
+    if (s.link != null) this.paintPorts(g, at);
     g.restore();
   }
   // Move the whole blueprint together. Never move individual parts, override
@@ -729,6 +810,7 @@ export class Guides {
     }
     const map = this.map;
     if (after && data.poles?.length) this.paintWires(g, center, data);
+    if (after && data.ports?.length) this.paintPorts(g, center, data);
     if (!after && data.poles?.length)
       for (const [pr, x, y, dir] of map.coverage || [])
         if (pr[1] === "electric-pole") range(g, map, { x, y }, pr, dir, true);

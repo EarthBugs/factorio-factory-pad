@@ -1432,6 +1432,21 @@ function changeMode() {
   retry = setTimeout(connect, 300);
 }
 async function action(id) {
+  if (id === "saveGame") {
+    const button = $('[data-do="saveGame"]');
+    if (button.disabled || !dataView()) return;
+    button.disabled = true;
+    try {
+      const result = await rpc.ask("surfaces", { mode: "save-game" });
+      if (!result.requested) throw Error("unsupported");
+      notice("已请求游戏保存到 _autosave-FactoryPad", 4000);
+    } catch (e) {
+      notice(e.message === "saving" ? "刚刚已请求保存，请稍后再试" : "未收到保存确认，请检查游戏连接和暂停状态", 4500);
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   if (id === "trains") {
     if (dataView() && map.active && !review.mode && game.item === "empty") trains.open();
     else notice("请先放下手里的工具");

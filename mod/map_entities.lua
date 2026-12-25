@@ -25,6 +25,27 @@ local function poleInfo(e,ghost)
   if terminal and terminal.connection_count>0 then cover.used=terminal.connection_count end
   return cover
 end
+-- A close view can be narrower than one logistics link. Send centres only,
+-- without asking the browser to fetch full off-screen map chunks.
+function Map.ports(p,tl,br)
+  local rows={}
+  local x,y=(tl.x+br.x)/2,(tl.y+br.y)/2
+  local w,h=math.min(720,x-tl.x+96),math.min(720,y-tl.y+96)
+  for _,filter in ipairs({"type","ghost_type"}) do
+    local args={area={{x-w,y-h},{x+w,y+h}},force=p.force,limit=512}
+    args[filter]="roboport"
+    for _,e in pairs(p.surface.find_entities_filtered(args)) do
+      local pos=e.position
+      if p.force.is_chunk_visible(p.surface,{math.floor(pos.x/32),math.floor(pos.y/32)})
+        and not e.to_be_deconstructed() then
+        local pr=filter=="type" and e.prototype or e.ghost_prototype
+        local r=pr.logistic_parameters
+        rows[#rows+1]={pos.x,pos.y,math.max(r.logistic_radius,r.logistics_connection_distance or 0)}
+      end
+    end
+  end
+  return rows
+end
 function Map.marks(p,cx,cy,showPoles)
   local x,y=cx*32,cy*32
   local markers={}

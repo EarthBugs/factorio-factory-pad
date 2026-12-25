@@ -180,7 +180,8 @@ end
 local function port(e,pr,ghost)
   local cell=not ghost and e.logistic_cell
   local net=cell and cell.logistic_network
-  local x={logistic=pr.logistic_radius,construction=pr.construction_radius}
+  local r=pr.logistic_parameters
+  local x={logistic=r.logistic_radius,construction=r.construction_radius}
   if cell then
     x.logistic=cell.logistic_radius
     x.construction=cell.construction_radius

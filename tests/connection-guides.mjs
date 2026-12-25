@@ -84,6 +84,19 @@ async function mark(layer, x, y, color, on = true) {
 try {
   await login(page, host.code);
   await enter();
+  await tool("menu");
+  await tap('[data-do="saveGame"]');
+  await page.waitForSelector('#toast:has-text("_autosave-FactoryPad")');
+  await tap('#settings [data-do="close"]');
+  const links = await page.evaluate(async () => {
+    const {portLinks} = await import("/guides.js");
+    const row = portLinks([[0,0,25],[8,0,25]], {x:2,y:15}, [[18,15,25]]);
+    if (JSON.stringify(row) !== "[[2,15,18,15]]") throw Error("overlapping dashes");
+    return portLinks([[0,0,25],[50,50,25]], {x:-50,y:-50},
+      [[0,0,25],[27,0,2],[28,0,2],[-101,-50,25]]);
+  });
+  assert.deepEqual(links, [[-50,-50,0,0],[0,0,27,0]]);
+  console.log("PASS save confirmation, internal blueprint link, charging range, overlaps and gaps");
   const checks = await page.evaluate(async () => {
     const { wirePlan } = await import("/guides.js");
     const pole = (wire, used = 0, auto = 5) => [
@@ -163,6 +176,25 @@ try {
   await mark("#screen", 2.5, -2.98, cyan);
   await shot(page, "ports-live");
   console.log("PASS projected ALT markers on real turbine, mining drill and chemical plant");
+  await center(12,15);
+  await pick("roboport");
+  await world(8,15);
+  await mark("#screen", 13, 15, [255,237,56]);
+  await shot(page,"roboport-link");
+  await tool("clear");
+  await center(6,15);
+  await trigger("HUBS");
+  await page.waitForSelector('#draftBar[data-mode="blueprint"] #draftApply:enabled');
+  const [hubX, hubY] = await bounds();
+  await mark("#ink",hubX+6,hubY+2,[255,237,56]);
+  await mark("#ink",(hubX+10+18)/2,(hubY+2+15)/2,[255,237,56]);
+  await shot(page,"roboport-blueprint");
+  await tap("#draftTurn",450);
+  const [turnX, turnY] = await bounds();
+  await mark("#ink",turnX+2,turnY+6,[255,237,56]);
+  await tap("#draftCancel",350);
+  console.log("PASS single, internal, external and rotated yellow logistics guides");
+  await center(0,6);
   await pick("medium-electric-pole");
   await world(-0.5, 10.5);
   assert.match(await page.innerText("#placeHint"), /可接 1 根/);

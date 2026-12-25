@@ -156,6 +156,8 @@ node --test tests/lod-threshold.test.mjs
 
 ### 地图、接口与料槽
 
+在独立场景中运行 `tests/connection-guides.mjs`，检查设置中的保存请求和黄色虚线。单体和蓝图按两端的 `logistic_parameters.logistics_connection_distance` 判断连接。预览时地图第一页附带同阵营、雷达可见、未标拆的实体及虚影中心，视野外再取 96 格，每类最多 512 个。测试模式只验证游戏接受保存请求。验证文件时用普通单人场景，在「载入游戏」里核对 `_autosave-FactoryPad`。简洁模式复用 surfaces 请求的 save-game 操作，玩家不能传文件路径。
+
 需要本机安装 Factorio 2.1。按实际路径修改下面的游戏位置。所有场景都有独立的配置、模组和 `write-data` 目录，生成物在 `agent\temp` 下。不要把测试指向日常存档。游戏测试分组按顺序运行。
 
 手动验收地图与料槽时，先退出游戏，再双击 [Open-Showcase.cmd](tools/Open-Showcase.cmd)。非默认安装位置可把 `factorio.exe` 拖到这个文件上。入口用 PowerShell 7 从当前用户的 mods 复制本机已安装的掌上工厂、superheat-gas-boiler、drone-charging-port 和 Wind-Turbines-relaunched。每次从 [场景源码](tests/showcase/control.lua) 生成独立地图，不改日常模组列表或存档。启动器待机后，在游戏里点「掌上工厂」，连上网页打开 ALT。上排对比风机、两个不同朝向的锅炉、充电平台和两种虫巢。右下四只虫子循环移动。中间查看两台组装机的缺料和满产物，蓝箱中铁板循环配送、钢材缺货、石头已满足。场景脚本会补电、补库存并移走送到的铁板。

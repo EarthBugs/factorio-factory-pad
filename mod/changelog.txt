@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.4
+Date: 2026-12-25
+  Features:
+    - Preview yellow dashed logistics links while placing roboports, charging stations, copies and blueprints in Simple mode.
+    - Use Save game in Simple mode settings to request a separate _autosave-FactoryPad copy without overwriting your manual save.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.3
 Date: 2026-12-25
   Changes:

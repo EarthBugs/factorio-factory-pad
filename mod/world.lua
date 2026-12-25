@@ -141,8 +141,16 @@ local function alerts(p,cmd)
   result.last=first+24>=n
   return result
 end
+local lastSave
 function World.read(p,cmd)
   if cmd.action=="alerts" then return alerts(p,cmd) end
+  if cmd.mode=="save-game" then
+    if not cmd.world or game.is_multiplayer() then return {error="unsupported"} end
+    if lastSave and game.tick-lastSave<300 then return {error="saving"} end
+    game.auto_save("FactoryPad")
+    lastSave=game.tick
+    return {requested=true}
+  end
   return surfaces(p,cmd)
 end
 return World

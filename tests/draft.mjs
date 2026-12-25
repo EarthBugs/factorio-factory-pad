@@ -15,6 +15,10 @@ export async function checkDraft(check, fixture) {
     );
     return msg.panel;
   };
+  const ports = await check("atlas", { ...world, mode:"chart", code:"ports", gesture:123, page:0, ax:0, ay:0, x:2, y:2 });
+  assert(ports.atlas.ports.some(([x,y,r]) => x===18 && y===15 && r===25), JSON.stringify(ports.atlas.ports));
+  assert((await ask("surfaces", {mode:"save-game"})).requested);
+  console.log("PASS offscreen logistics link range and named save request");
   const op = async (action, extra = {}) => {
     const r = await check("operate", { action, ...extra });
     assert(!r.problem, r.problem);

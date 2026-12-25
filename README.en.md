@@ -59,6 +59,9 @@ Select a locomotive or open Trains in the expanded tool drawer (O). On desktop, 
 
 ### Controls
 
+- **Save game** in Simple mode settings requests a separate copy called `_autosave-FactoryPad`. Find it under Load game. All maps share this slot. Save manually on the PC to keep a permanent copy.
+- **Logistics links** appear as dashed yellow lines when placing roboports or charging stations, including inside copied layouts and blueprints. Move the preview to check reach. Ghosts need construction and power before they operate.
+
 Simple mode loads small images first, then adds detail and smoother motion as you zoom in. The host reads artwork from Factorio, its expansions and installed mods. Rails and belts load in their actual directions from the first view. Trains retain their game artwork on the chart. Other buildings may briefly face their default direction. Unsupported graphics use a still image, an icon or a simplified drawing. ALT arrows follow the actual ports. Working machines with animation stay animated until the map switches to chart colors. On slower devices you may see a new pose only every second or two. In areas with live vision, circles with unit icons follow moving enemies. Nests appear as still images up close.
 
 A yellow plug means disconnected, a red lightning bolt means no power on a connected machine, and a yellow bolt means low power. A pump, drop or bullets warn about missing fuel, fluid or ammunition. A snowflake means frozen. A yellow circuit symbol means a control condition stopped the machine. Turn on ALT to see warnings beside recipe icons. Select the machine for its status.

@@ -292,6 +292,16 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
     end
     return
   end
+  if script.test_arg=="fp-data" and e.payload=="PAD-TEST-HUBS:"..sample_id() then
+    p.clear_cursor()
+    p.cursor_stack.set_stack{name="blueprint",count=1}
+    p.cursor_stack_temporary=true
+    p.cursor_stack.set_blueprint_entities{
+      {entity_number=1,name="roboport",position={-4,0}},
+      {entity_number=2,name="roboport",position={4,0}}
+    }
+    return
+  end
   if script.test_arg=="fp-data" and e.payload=="PAD-TEST-MIRRORED:"..sample_id() then
     p.clear_cursor()
     p.cursor_stack.set_stack{name="blueprint",count=1}

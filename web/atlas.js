@@ -1011,6 +1011,8 @@ export class MapView {
     const changed = !this.active;
     const itemChanged = this.held !== s.item;
     if (itemChanged) {
+      this.portPreview = false;
+      this.ports = [];
       this.wireReach = 0;
       this.held = s.item;
     }
@@ -1193,6 +1195,7 @@ export class MapView {
         x: Math.min(999999, b.x + gutter),
         y: Math.min(999999, b.y + gutter),
         mode: this.near ? (this.full ? "full" : "update") : "chart",
+        ...(this.portPreview ? { code: "ports" } : {}),
       };
       if (this.near) {
         let known = "";
@@ -1235,6 +1238,7 @@ export class MapView {
     }
     const turn = this.seq;
     if (turn !== data.seq) return;
+    if (this.portPreview && data.ports) this.ports = list(data.ports);
     clearTimeout(this.timer);
     try {
       const chunks = await Promise.all(
