@@ -742,6 +742,9 @@ function setQuality(q) {
   if (paired && (!scriptOnly || !modeTouch()))
     send({ type: "quality", mode: q, code: avcModule ? "avc" : "jpeg" });
 }
+// Temporary sharing can open before Factorio has finished loading a save.
+// Recheck once on entering the game. A normal mod page needs no extra request.
+let checkingWeb = false;
 function state(data) {
   const old = game;
   game = data.game || null;
@@ -759,6 +762,16 @@ function state(data) {
     $("#performance").textContent = "";
   }
   condition = data.condition;
+  if (condition === "ready" && before !== "ready" && !checkingWeb &&
+      !document.documentElement.hasAttribute("data-mod-web")) {
+    checkingWeb = true;
+    fetch("/web-version", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 503 || (r.ok && (await r.text()).startsWith("mod/"))) location.reload();
+      })
+      .catch(() => {})
+      .finally(() => { checkingWeb = false; });
+  }
   if (before === "ready" && condition !== "ready") {
     stopDecoder();
     release();
@@ -833,7 +846,7 @@ function reflect(poll = false) {
   const prompts = {
     waiting: ["等待单人游戏", "请在主机启用模组，从 FactoryPad 启动游戏并载入单人存档。"],
     blocked: ["游戏内面板已打开", "点返回游戏关闭面板，继续使用简洁模式。"],
-    upgrade: ["请更新模组", "电脑上的模组和连接工具需要使用同一版本。"],
+    upgrade: ["请更新模组", "请在游戏中更新模组，载入存档后点「掌上工厂」查看启动器要求。"],
     minimized: ["游戏已最小化", "恢复游戏窗口，或切回简洁模式。"],
     window: ["没有可串流的游戏窗口", "当前游戏没有可见窗口，仍可用简洁模式操作地图。"],
     unavailable: ["桌面暂不可用", "请检查电脑是否锁屏或已断开登录。"],

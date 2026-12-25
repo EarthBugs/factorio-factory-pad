@@ -86,14 +86,17 @@ namespace FactoryPad.Pocket
         public bool AllowBackground {get {return preferences.Background;}}
         public void SetBackground(bool value) {preferences.SetBackground(value);}
         public bool Announce {get;set;}
-        public Server(int gamePort,string directory)
+        readonly ModWeb browser;
+        public Server(int gamePort,string directory,string helperVersion)
         {
             if (gamePort<1024 || gamePort>65535) throw new ArgumentOutOfRangeException("gamePort");
             this.gamePort=gamePort;
+            browser=new ModWeb(gamePort,helperVersion,true);
             preferences=new Pairing(directory,gamePort,delegate(int port) {
                 var game=Target.Find(port);
                 return game!=null && (AllowBackground ? game.Alive : game.Available);
             },UpdatePreference,UpdateSubnets);
+            preferences.HelperVersion=helperVersion;
         }
         public void SetRequired(bool value) {preferences.SetRequired(value);}
         public string Subnets {get {return preferences.Subnets;}}
@@ -229,12 +232,13 @@ namespace FactoryPad.Pocket
             }
         }
 
-        static void Response(Stream stream,string status,string mime,byte[] data,string host,bool? gzip=null)
+        static void Response(Stream stream,string status,string mime,byte[] data,string host,bool? gzip=null,string source=null)
         {
             string headers="HTTP/1.1 "+status+"\r\nConnection: close\r\nCache-Control: no-store\r\n"+
                 "Referrer-Policy: no-referrer\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\n"+
                 "Content-Security-Policy: default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; "+
                 "img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://"+host+"\r\n"+
+                (source!=null ? "X-FactoryPad-Web: "+source+"\r\n" : "")+
                 (gzip.HasValue ? "Vary: Accept-Encoding\r\n" : "")+
                 (gzip==true ? "Content-Encoding: gzip\r\n" : "")+
                 "Content-Type: "+mime+"\r\nContent-Length: "+data.Length+"\r\n\r\n";
@@ -299,7 +303,15 @@ namespace FactoryPad.Pocket
                 if (req[1]!="/connect")
                 {
                     WebAsset asset;
-                    if (!assets.TryGetValue(req[1],out asset))
+                    string source,failure;
+                    bool fromMod=browser.Lookup(req[1],out asset,out source,out failure);
+                    if (failure!=null || req[1]=="/web-version")
+                    {
+                        Response(stream,failure==null ? "200 OK" : "503 Service Unavailable","text/plain; charset=utf-8",Encoding.UTF8.GetBytes(failure ?? source),host);
+                        return;
+                    }
+                    if (!fromMod) assets.TryGetValue(req[1],out asset);
+                    if (asset==null)
                     {
                         Response(stream,"404 Not Found","text/plain",new byte[0],host);
                         return;
@@ -308,7 +320,7 @@ namespace FactoryPad.Pocket
                         req[1].EndsWith(".svg") ? "image/svg+xml" : "text/javascript";
                     bool gzip;
                     var data=asset.Choose(Header(headers,"Accept-Encoding"),out gzip);
-                    Response(stream,"200 OK",mime+"; charset=utf-8",data,host,gzip);
+                    Response(stream,"200 OK",mime+"; charset=utf-8",data,host,gzip,source);
                     return;
                 }
                 string clientKey=Header(headers,"Sec-WebSocket-Key");

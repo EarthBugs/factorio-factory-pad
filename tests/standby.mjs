@@ -13,6 +13,7 @@ const trigger = await resetScenario({ headless: true });
 const port = Number(process.env.FP_WEB_PORT);
 assert(script && (await fixture()).pairDriver && port === 34946 && process.env.FP_GAME_PORT === "34875");
 const url = "http://127.0.0.1:" + port + "/";
+const legacyMod = process.env.FP_FIXTURE?.includes("-legacy-web");
 const closed = async () => {
   const check = createServer();
   check.listen(port, "127.0.0.1");
@@ -20,7 +21,7 @@ const closed = async () => {
   check.close();
 };
 await closed();
-if (!(await fixture()).share) {
+if (!legacyMod && !(await fixture()).share) {
   await trigger("SHARE");
   const guide = await waitGame((s) => s.share?.setup, "guide before helper starts");
   assert.equal(guide.share.label[0], "factory-pad.missing");
@@ -37,16 +38,25 @@ if (!(await fixture()).share) {
   try {
     legacy.bind(0, "127.0.0.1");
     await once(legacy, "listening");
-    for (const version of [undefined, "0.0.1"]) {
+    const probe = "FPWEB:" + randomBytes(16).toString("hex") + ":";
+    const manifest = once(legacy, "message", { signal: AbortSignal.timeout(3000) });
+    legacy.send(probe + "0.0.2", 34875, "127.0.0.1");
+    assert((await manifest)[0].toString().startsWith(probe));
+    await waitGame(s => s.share?.label?.[1] === "0.0.2", "old manual helper shown in game");
+    for (const version of [undefined, "0.0.1", "0.3.0", "bogus"]) {
       const key = "FPUI:" + randomBytes(16).toString("hex") + ":";
       const reply = once(legacy, "message", { signal: AbortSignal.timeout(3000) });
       legacy.send(key + JSON.stringify({ url, code: "", peer: "", version }), 34875, "127.0.0.1");
       assert.equal((await reply)[0].toString(), key + "0");
       const rejected = await waitGame(
-        (s) => s.share?.label?.[0] === "factory-pad.mismatch",
+        (s) => s.share?.label?.[0] === "factory-pad.mismatch" &&
+          s.share.label[1] === (!version || version === "bogus" ? "?" : version),
         "mismatched helper rejected"
       );
       assert.equal(rejected.share.setup.asset, guide.share.setup.asset);
+      assert.equal(rejected.share.setup.sections, 3);
+      assert.equal(rejected.share.action[0], "factory-pad.select-download");
+      assert.equal(rejected.share.label[2], guide.share.setup.asset.slice("FactoryPad-Windows_".length, -4));
       assert(!rejected.share.url);
     }
     const temporary = randomBytes(16).toString("hex");
@@ -57,7 +67,7 @@ if (!(await fixture()).share) {
       legacy.send(key + JSON.stringify({ url, code: "12345678", peer: "", version, temporary, ...extra }), 34875, "127.0.0.1");
       assert.equal((await reply)[0].toString(), key + expected);
     };
-    await report("1");
+    await report("1", { version: "0.3.0", helperVersion: "0.10.0" });
     await waitGame(s => s.share?.url === url && s.share.action[0] === "factory-pad.stop", "temporary QR and stop button");
     for (const action of ["ALLOW","DENY"]) {
       const extra={request:randomBytes(16).toString("hex"),ip:action==="ALLOW"?"172.20.10.4":"172.20.10.5"};
@@ -110,6 +120,25 @@ try {
     { input: ui.share.matrix.join("/") + "\n", stdio: ["pipe", "inherit", "inherit"] }
   );
   assert.equal((await (await fetch(url + "pairing")).json()).required, true);
+  const home = await fetch(url);
+  const source = home.headers.get("X-FactoryPad-Web");
+  if (legacyMod) {
+    assert.match(source, /^embedded\//);
+    assert.match(await home.text(), /lodThreshold/);
+    console.log("PASS legacy mod can use helper fallback with LOD");
+  } else {
+    assert.match(source, /^mod\/\d+\.\d+\.\d+\/[A-F0-9]{64}$/);
+    assert.match(await home.text(), /<html data-mod-web data-script lang=/);
+  }
+  if (process.env.FP_FIXTURE?.includes("-next-web")) {
+    const extra = await fetch(url + "upgrade-probe.js");
+    assert.equal(extra.headers.get("X-FactoryPad-Web"), source);
+    assert.equal(await extra.text(), "export default '" + source.split("/")[1] + "';");
+    console.log("PASS new asset available from newer mod alone", source.slice(0, 9));
+  }
+  assert.equal((await fetch(url + "browser.txt")).status, 404);
+  assert.equal((await fetch(url + "control.lua")).status, 404);
+  assert.equal((await fetch(url + "lod.js")).headers.get("X-FactoryPad-Web"), source);
   await trigger("PAIR");
   await waitGame((s) => s.pairing === false, "changed in-game setting");
   await delay(1150);

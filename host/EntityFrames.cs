@@ -141,7 +141,7 @@ namespace FactoryPad
             }
         }
 
-        static FileStream OpenLocal(string root,string relative)
+        internal static FileStream OpenLocal(string root,string relative)
         {
             string path=Path.Combine(root,relative);
             if (!Regex.IsMatch(path,@"^[a-zA-Z]:\\") || !String.Equals(path,Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase) ||

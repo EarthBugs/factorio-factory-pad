@@ -4,7 +4,7 @@ import { materialsIcon } from "./icons-materials.js";
 import { toolsIcon } from "./icons-tools.js";
 import { drawTransport, drawSignal, transportLayer, wireAnchor, drawBeltCover, drawPorts } from "./transport.js";
 import { drawBuilding } from "./buildings.js";
-import { localIcon, entityPose } from "./game-icons.js";
+import { localIcon, entityPose, whenIconReady } from "./game-icons.js";
 import { lod } from "./lod.js";
 import { BeltItems } from "./belt-items.js";
 // The mobile map consumes chunk coordinates, RGB565 survey colours and entity
@@ -416,23 +416,58 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
     g.lineWidth = 5;
     g.strokeStyle = "#ff6048";
     g.stroke();
-  } else if (flags & 24) {
-    g.save();
-    g.scale(0.85, 0.85);
-    g.beginPath();
-    g.moveTo(0, -15);
-    g.lineTo(-14, 11);
-    g.lineTo(14, 11);
-    g.closePath();
-    g.fillStyle = flags & 8 ? "#ffd649" : "#e3894b";
-    g.fill();
-    g.strokeStyle = "#312914";
-    g.lineWidth = 1.6;
-    g.stroke();
-    g.fillStyle = "#252621";
-    g.fillRect(-1.7, -7, 3.4, 10);
-    g.fillRect(-1.7, 5, 3.4, 3);
-    g.restore();
+  }
+}
+
+// Same order as warning_codes in mod/atlas.lua. Only request named assets
+// from the host's fixed allowlist. The fallback is also used while loading.
+const warnings = [null,"plug","power","fuel","circuit","low","ammo","fluid","frozen","pipe",
+  "depleted","network","path","recharge","link","off","low-fluid","cold","nutrients"];
+function warningIcon(map,code) {
+  let badge=map.warningIcons.get(code);
+  if (badge) return badge;
+  const name=warnings[code];
+  badge=off(64);
+  map.warningIcons.set(code,badge);
+  const g=badge.getContext("2d");
+  g.fillStyle=code===8 || code===17 ? "#00cfff" :
+    [1,4,5,11,12,15,16].includes(code) ? "#ffd027" : "#ff4230";
+  g.lineJoin="round";
+  g.lineWidth=4;
+  g.strokeStyle=g.fillStyle;
+  const triangle=new Path2D("M32 4 L61 59 H3 Z");
+  g.fill(triangle);
+  g.stroke(triangle);
+  g.fillStyle="#201f20";
+  if (code===5 || code===2) g.fill(new Path2D("M31 18 H43 L34 33 H40 L25 55 L29 39 H23 Z"));
+  else if (code===1) g.fill(new Path2D("M23 27 H27 V18 H30 V27 H34 V18 H37 V27 H41 V41 H35 V54 H29 V41 H23 Z"));
+  else if (code===4) {
+    g.fill(new Path2D("M17 43 H24 V28 H39 V33 H29 V48 H17 Z"));
+    g.fillRect(34,25,10,11);
+    g.fillRect(14,40,10,11);
+    g.fillRect(35,40,10,11);
+  } else if (code===15) {
+    g.fillRect(22,26,7,24);
+    g.fillRect(35,26,7,24);
+  } else if (code===16 || code===7) g.fill(new Path2D("M32 20 Q43 35 43 42 A11 11 0 1 1 21 42 Q21 35 32 20"));
+  else if (code===17) g.fill(new Path2D("M28 41 V21 H36 V41 A8 8 0 1 1 28 41"));
+  else {
+    g.fillRect(29,21,6,20);
+    g.fillRect(29,46,6,6);
+  }
+  if (name && ![4,5,15,16,17].includes(code) && !localIcon("fp-alert-"+name,badge))
+    whenIconReady(badge,()=>{if (map.active) map.invalidate()});
+  return badge;
+}
+
+function drawWarnings(map,g,rows,px) {
+  for (const [code,x,y,span,alt] of rows) {
+    // On small entities the recipe fills the footprint. Put the warning
+    // at its upper-right edge so both remain legible without a new hit box.
+    const side=alt ? Math.min(42,Math.max(10,px*Math.min(.88,span*.36))) :
+      Math.min(54,Math.max(10,px*Math.min(1,span*.83)));
+    const shift=alt ? Math.min(48,span*px*.33) : 0;
+    g.drawImage(warningIcon(map,code),Math.round(x+shift-side/2),Math.round(y-shift-side/2),side,side);
   }
 }
 
@@ -887,6 +922,7 @@ export class MapView {
   clear() {
     if (lod.map===this) lod.stop();
     altIcons.clear();
+    this.warningIcons=new Map();
     this.swarm.stop();
     this.belts.reset();
     this.seq++;
@@ -1267,6 +1303,7 @@ export class MapView {
     g.fillStyle = "#12191d";
     g.fillRect(0, 0, w, h);
     const all = [],
+      badges = [],
       wires = [],
       signals = [];
     this.coverage = [];
@@ -1328,6 +1365,10 @@ export class MapView {
               ? 9 * px
               : Math.max(5, (pr[2] + pr[3]) * 0.55) * px;
           if (xx + (count - 1) * px < -extra || xx > w + extra || yy < -extra || yy > h + extra) continue;
+          if (near && !(flags&3) && (flags&~7) && xx>=-60 && xx<w+60 && yy>=-60 && yy<h+60) {
+            const code=flags>>>5 || (flags&8 ? 2 : 4);
+            badges.push([code,xx,yy,Math.min(pr[2],pr[3]),this.alt && meta?.alt?.length]);
+          }
           if (!near && (pr[1] === "rail-signal" || pr[1] === "rail-chain-signal")) {
             signals.push([xx, yy, meta?.signal, pr[1] === "rail-chain-signal"]);
             continue;
@@ -1448,6 +1489,7 @@ export class MapView {
       g.restore();
     }
     this.swarm.draw(g,u,v,px);
+    if (badges.length) drawWarnings(this,g,badges,px);
     if (this.player && !near) {
       const x = u + this.player[0] * px,
         y = v + this.player[1] * px;

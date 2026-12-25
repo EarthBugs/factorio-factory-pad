@@ -23,7 +23,7 @@ $wizard=$wizard.Replace('@MODHASH@',(Get-FileHash -LiteralPath $ModZip).Hash)
 $setupCode=(Read-PadSource 'companion\Helper.ps1')+[char]10+$wizard
 $script=(Read-PadSource 'companion\Start-FactoryPad.ps1').Replace('# @SETUP@',$setupCode)
 $code=foreach ($file in 'Target.cs','Game.cs','Stream.cs','SubnetExemptions.cs','Pairing.cs','Server.cs','Standby.cs') { Read-PadSource "companion\$file" }
-$code+=foreach ($file in 'NativeInput.cs','GameWindow.cs','VideoEncoder.cs','VideoPipe.cs','IconLibrary.cs','EntityFrames.cs','Webp.cs','WebAsset.cs') { Read-PadSource "host\$file" }
+$code+=foreach ($file in 'NativeInput.cs','GameWindow.cs','VideoEncoder.cs','VideoPipe.cs','IconLibrary.cs','EntityFrames.cs','Webp.cs','WebAsset.cs','ModWeb.cs') { Read-PadSource "host\$file" }
 $imports=@($code -split [char]10 | Where-Object {$_ -cmatch '^using '} | Sort-Object -Unique)
 # Windows PowerShell's C# 5 preprocessor predates nullable directives.
 $bodies=foreach ($unit in $code) { $unit -replace '(?m)^using .+\n','' -replace '(?m)^#nullable disable\n','' }

@@ -57,6 +57,25 @@ local function wires(e,out)
     end
   end
 end
+-- The five low bits still describe the entity. Use the upper bits for a
+-- compact warning code shared with web/atlas.js. Ignore ordinary idle states.
+local warning_codes={}
+for key,code in pairs{
+  not_plugged_in_electric_network=1,no_power=2,no_fuel=3,disabled_by_control_behavior=4,low_power=5,
+  no_ammo=6,no_input_fluid=7,missing_required_fluid=7,frozen=8,pipeline_overextended=9,
+  no_minable_resources=10,out_of_logistic_network=11,no_path=12,recharging_after_power_outage=13,
+  not_connected_to_hub_or_pad=14,not_connected_to_rail=14,disabled_by_script=15,disabled=15,
+  low_input_fluid=16,low_temperature=17
+} do
+  local id=defines.entity_status[key]
+  if id then warning_codes[id]=code end
+end
+local function warning(e,st,kind)
+  local code=warning_codes[st]
+  if code==2 and not e.electric_network_id then return 1 end
+  if code==3 and kind=="assembling-machine" and e.name=="biochamber" then return 18 end
+  return code or 0
+end
 local function entities(p,cx,cy,data,view)
   local objects,types,connect,keys={},{},{},{}
   local x,y=cx*32,cy*32
@@ -88,7 +107,10 @@ local function entities(p,cx,cy,data,view)
         elseif st==status.low_power and (kind=="assembling-machine" or kind=="furnace") and e.crafting_progress>0 and e.active then
           flags=flags+4
         end
-        if e.force==p.force then wires(e,connect) end
+        if e.force==p.force then
+          if flags%4==0 then flags=flags+32*warning(e,st,kind) end
+          wires(e,connect)
+        end
       elseif ghost and kind=="electric-pole" and e.force==p.force then
         wires(e,connect)
       end

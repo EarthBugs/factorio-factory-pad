@@ -97,7 +97,7 @@ const en = {
   游戏内面板已打开: "An in-game panel is open",
   "点返回游戏关闭面板，继续使用简洁模式。": "Tap Resume to close it and return to simple mode.",
   请更新模组: "Update the mod",
-  "电脑上的模组和连接工具需要使用同一版本。": "Use matching versions of the mod and the host.",
+  "请在游戏中更新模组，载入存档后点「掌上工厂」查看启动器要求。": "Update the mod in Factorio, load your save and click FactoryPad to check helper requirements.",
   游戏已最小化: "Game minimized",
   "恢复游戏窗口，或在设置中切回数据模式。": "Restore Factorio or choose data mode in Settings.",
   桌面暂不可用: "PC session unavailable",

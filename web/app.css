@@ -3865,7 +3865,11 @@ dd {
     0 0 4px #a4e42b,
     inset -1px -2px 3px #466719;
 }
-#station .machineStatus:is([data-status^="no_"], [data-status^="disabled"]) > span::before {
+#station .machineStatus:is(
+  [data-status^="no_"], [data-status^="disabled"], [data-status^="not_connected_"],
+  [data-status="missing_required_fluid"], [data-status="frozen"],
+  [data-status="pipeline_overextended"], [data-status="recharging_after_power_outage"]
+) > span::before {
   background: #ef613d;
   box-shadow:
     0 0 4px #e92511,
@@ -4588,7 +4592,8 @@ dd {
 #station
   .machineStatus:is(
     [data-status="out_of_logistic_network"],
-    [data-status="low_power"],
+    [data-status="not_plugged_in_electric_network"],
+    [data-status^="low_"],
     [data-status^="waiting_"]
   )
   > span::before {

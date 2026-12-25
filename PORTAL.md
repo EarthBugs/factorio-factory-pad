@@ -10,7 +10,7 @@ Control a single-player factory from a LAN browser in Simple or Stream mode. Dow
 
 ### 从游戏的模组浏览器安装
 
-你已经有了模组。在「模组 → 管理」查看版本。到上方下载页找到同一版本，展开 Assets（附件），下载 `FactoryPad-Windows_版本号.zip`。
+你已经有了模组。进入单人存档，点左上角「掌上工厂」查看需要的 Windows 启动器版本。到上方下载页找到该版本或更新版本，展开 Assets（附件），下载 `FactoryPad-Windows_版本号.zip`。
 
 ### 从 GitHub 下载
 
@@ -26,7 +26,7 @@ Control a single-player factory from a LAN browser in Simple or Stream mode. Dow
 
 ## 更新或卸载
 
-在 GitHub 下载与模组同版本的 Windows ZIP，解压并双击新版 `Setup-FactoryPad.cmd`。按 A 更新或修复，按提示确认模组和使用方式。登录启动器可沿用原网络。按 Y 确认后，启动器会重启。重新进游戏，刷新网页。临时使用时直接运行新版向导。
+网页随游戏模组更新。平时在游戏里更新模组，重启游戏并进入存档，点「掌上工厂」重新共享，刷新浏览器即可。只有面板提示启动器版本过低时，才需要下载它列出的 Windows ZIP 或更新版本。解压并双击新版 `Setup-FactoryPad.cmd`。按 A 更新或修复，按提示确认模组和使用方式。登录启动器可沿用原网络。按 Y 确认后，启动器会重启。重新开启共享，刷新网页。临时使用时直接运行新版向导。
 
 卸载登录启动器时，再次双击 `Setup-FactoryPad.cmd`，按 B，核对文件后按 Y。要完全停用，在游戏里禁用模组并移除对应的启动参数或游戏快捷方式。
 
@@ -52,7 +52,7 @@ FactoryPad supports single-player Factorio 2.1 on Windows, with optional Space A
 
 ### Installed through Factorio
 
-Check your version in Mods → Manage. Download the matching `FactoryPad-Windows_<version>.zip` from [GitHub Releases](https://github.com/EarthBugs/factorio-factory-pad/releases) → Assets.
+Load a save and click FactoryPad in the top left. Download `FactoryPad-Windows_<version>.zip` for the suggested helper version or a newer one from [GitHub Releases](https://github.com/EarthBugs/factorio-factory-pad/releases) → Assets.
 
 ### Starting on GitHub
 
@@ -60,7 +60,7 @@ The Windows ZIP contains the game mod ZIP and a separate Windows helper. Extract
 
 - For one session, press A. Select your LAN by number. Save and quit Factorio when prompted. Setup starts the game with the launch option and opens sharing. Load your save, open the displayed URL and keep the window open. Exit the game or press Q to stop.
 - To share from the game, press B. Select your LAN, review the install location and press Y. The helper starts now and at sign-in. Press A for Steam and append `--enable-lua-udp 34871` in Library → Factorio → Properties → General → Launch Options. For direct launch, press B and then Y to create a game shortcut. Restart Factorio as configured, load a save and click FactoryPad. When sharing is active, scan the QR or open the URL and pair if prompted.
-- To update, run Setup from the matching new ZIP and press A. You can reuse the saved network. To uninstall, run Setup again, press B, review the file list and press Y.
+- Update the mod in Factorio, restart, load the save, share again and refresh your browser. The page ships with the mod. Only if FactoryPad asks for a newer helper, download the suggested Windows ZIP or newer, run Setup and press A. You can reuse the saved network. To uninstall, run Setup again, press B, review the file list and press Y.
 
 ### Controls
 

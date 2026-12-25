@@ -12,6 +12,10 @@ export const folder = resolve("agent", "temp", "browser");
 export const urlHost = process.env.FP_BIND || "127.0.0.1";
 export const executable = process.env.FP_EXE || resolve("dist", "FactoryPad.exe");
 export const script = process.env.FP_PS1;
+// Isolated Factorio instances run with --mod-directory outside AppData.
+if (process.env.FP_FIXTURE && process.env.FP_GAME_PORT && process.env.FP_GAME_PORT !== "34871") {
+  process.env.FACTORYPAD_MOD_DIRECTORY = resolve(process.env.FP_FIXTURE, "../../mods");
+}
 const port = process.env.FP_WEB_PORT || "34870";
 export async function setup(bridge = false, preferences = resolve(folder, "defaults")) {
   await mkdir(folder, { recursive: true });

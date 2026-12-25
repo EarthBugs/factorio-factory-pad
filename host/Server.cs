@@ -57,9 +57,11 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
         preferences = new Pairing(preferencesDirectory ?? "", gamePort,
             _ => Game.Window is { } target && Game.Usable(target, false), SetRequired, SetSubnets);
         Game.AllowBackground = preferences.Background;
+        preferences.HelperVersion = typeof(Server).Assembly.GetName().Version!.ToString(3);
     }
 
     internal readonly GameLink Game = link;
+    private readonly ModWeb browser = new(link.Port, typeof(Server).Assembly.GetName().Version!.ToString(3), false);
     private static readonly ConcurrentDictionary<string, WebAsset> assets = new();
     private WebApplication? application;
     private readonly object gate = new();
@@ -170,7 +172,17 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
             catch (Exception e) when (e is WebSocketException or JsonException or OperationCanceledException or IOException) { }
             return;
         }
-        var file = req.Path.Value switch
+        var path = req.Path.Value ?? "";
+        bool fromMod = browser.Lookup(path, out var asset, out var source, out var failure);
+        if (failure != null || path == "/web-version")
+        {
+            res.StatusCode = failure == null ? 200 : 503;
+            res.ContentType = "text/plain; charset=utf-8";
+            await res.WriteAsync(failure ?? source, context.RequestAborted);
+            return;
+        }
+        res.Headers["X-FactoryPad-Web"] = source;
+        var file = path switch
         {
             "/" => ("index.html", "text/html; charset=utf-8"),
             "/app.js" => ("app.js", "text/javascript; charset=utf-8"),
@@ -203,8 +215,15 @@ internal sealed class Server(Network network, int port, GameLink link) : IAsyncD
             "/logo.svg" => ("logo.svg", "image/svg+xml"),
             _ => ("", "")
         };
-        if (file.Item1.Length == 0) { res.StatusCode = 404; return; }
-        if (!assets.TryGetValue(file.Item1, out var asset))
+        if (fromMod)
+        {
+            if (asset == null) { res.StatusCode = 404; return; }
+            file = (path, path == "/" ? "text/html; charset=utf-8" :
+                path.EndsWith(".css") ? "text/css; charset=utf-8" :
+                path.EndsWith(".svg") ? "image/svg+xml" : "text/javascript; charset=utf-8");
+        }
+        else if (file.Item1.Length == 0) { res.StatusCode = 404; return; }
+        else if (!assets.TryGetValue(file.Item1, out asset))
         {
             using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Web/" + file.Item1);
             if (stream == null) { res.StatusCode = 404; return; }

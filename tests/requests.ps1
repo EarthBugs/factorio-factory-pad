@@ -7,7 +7,7 @@ $compiler=$ast.Find({param($n) $n -is [Management.Automation.Language.CommandAst
 $dir=Join-Path (Split-Path $PSScriptRoot) ('agent\temp\requests\'+[guid]::NewGuid())
 $flags=[Reflection.BindingFlags]'Instance,NonPublic'
 function New-TestListener {
-    $s=[FactoryPad.Pocket.Server]::new(34995,$dir)
+    $s=[FactoryPad.Pocket.Server]::new(34995,$dir,'0.0.0')
     $s.GetType().GetField('bind',$flags).SetValue($s,[ipaddress]'10.0.0.1')
     $s.GetType().GetField('mask',$flags).SetValue($s,([ipaddress]'255.255.255.0').GetAddressBytes())
     return $s

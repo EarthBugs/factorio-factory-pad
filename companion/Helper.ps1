@@ -100,10 +100,10 @@ function Install-PadHelper {
     $ip=[ipaddress]::Parse($Address)
     if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -ne $Address) {throw 'Invalid address'}
     if ($old.Version -and [version]$old.Version -gt [version]'@VERSION@') {
-        throw (Get-PadText '已安装的版本更新。请从 GitHub 下载与游戏模组同版本的新文件。' 'A newer version is installed. Get the matching updated files from GitHub.')
+        throw (Get-PadText '已安装了更新的启动器，无需降级。要修复它，请从 GitHub 下载最新版 Windows 压缩包。' 'A newer helper is already installed. For repairs, download the latest Windows ZIP from GitHub.')
     }
     if ($old.Paths.Count) {
-        Write-Host (Get-PadText '更新或修复会断开共享并重启本启动器，保留配对和网段设置。游戏模组请单独更新到 @VERSION@，重启游戏后刷新手机页面。' 'Update or repair restarts the helper and disconnects sharing. Pairing and networks are kept. Update the game mod separately to @VERSION@, restart Factorio and refresh your phone.')
+        Write-Host (Get-PadText '更新或修复会断开共享并重启本启动器，保留配对和网段设置。重新开启共享后刷新网页。以后通常只需在游戏中更新模组。' 'Update or repair restarts the helper and disconnects sharing. Pairing and networks are kept. Share again and refresh your browser. Normally you only need to update the mod in Factorio.')
     }
     Write-Host (Get-PadText '安装后本脚本将在当前 Windows 用户登录时自动启动。只有在游戏内开启共享才开放网页。不会修改 Steam、防火墙或系统服务。' 'After installation this script starts when the current Windows user signs in. Sharing opens the web page on request. Steam, firewall and system services stay unchanged.')
     Write-Host (Get-PadText '以后双击同一个 Setup-FactoryPad.cmd，按 B 即可卸载。安装完成后立即待命，无需重新登录。' 'The helper starts immediately. To uninstall later, open Setup-FactoryPad.cmd again and press B.')

@@ -68,6 +68,25 @@ internal static class Checks
             Assert(rejected, "must reject: " + bad);
         }
         Console.WriteLine("PASS LAN boundaries");
+        static byte[] Text(string text) => System.Text.Encoding.UTF8.GetBytes(text);
+        static string Row(string key, string data) => key+" "+Text(data).Length+"\n"+data;
+        static bool Valid(string text, bool script = false)
+        {
+            byte[] bytes = Text(text);
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+            var files = ModWeb.Parse(bytes, hash, script);
+            if (files == null) return false;
+            var page = System.Text.Encoding.UTF8.GetString(files["/"].Choose("", out _));
+            return page.Contains("掌上工厂") && page.Contains("data-mod-web") && page.Contains("data-script") == script;
+        }
+        string bundle = Row("index.html", "<html lang=\"zh\">掌上工厂</html>") + Row("app.css","a{}") + Row("app.js","ok()");
+        Assert(Valid(bundle) && Valid(bundle, true) && Valid(bundle+Row("future.js","ok")), "mod web text");
+        Assert(ModWeb.Parse(Text(bundle),new string('0',64),false) == null, "wrong web fingerprint");
+        foreach (var tail in new[] { "../bad.js 1\nX", "app.js 1\nX", "test.ps1 1\nX", "x.js 12\nX",
+                                      "pairing 1\nX", "connect 1\nX", "test.json 1\nX", "index.html 1\nx" })
+            Assert(!Valid(bundle+tail), "invalid web entry: "+tail);
+        Assert(!Valid(bundle[..^1]) && !Valid(Row("app.js","ok")), "incomplete archive");
+        Console.WriteLine("PASS mod web integrity, script marker, UTF-8, new JS, reserved paths and truncation");
         foreach (string key in new[] { "MetaLeft", "OSLeft", "Process", "LaunchMail", "BrowserHome", "F24", "Win", "Super", "Power", "Key1" })
             Assert(NativeInput.VirtualKey(key) == 0, key);
         foreach (string key in new[] { "KeyM", "KeyE", "KeyQ", "KeyW", "F1", "F12", "Escape", "AltLeft", "ShiftRight", "ArrowUp", "ControlLeft" })

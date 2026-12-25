@@ -12,6 +12,7 @@ local Overview = require("overview")
 local Plans = require("plans")
 local World = require("world")
 local Share = require("sharing")
+local Browser = require("browser")
 local Guides = require("guides")
 local Trains = require("trains")
 local session, last_seq
@@ -199,6 +200,7 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
   if not p or e.player_index ~= p.index or #e.payload > 1024 then return end
   if e.payload:sub(1,6)=="FPART:" then Frames.reply(p,e);return end
   if e.payload:sub(1,5)=="FPUI:" then Share.receive(p,e);return end
+  if e.payload:sub(1,6)=="FPWEB:" then Share.inspect(p,Browser.reply(p,e));return end
   if e.payload:sub(1,6)=="FPSET:" then pairing(p,e);return end
   if e.payload:sub(1,6)=="FPNET:" then sync_subnets(p,e);return end
   if e.payload:sub(1,4)~="FP1:" then return end

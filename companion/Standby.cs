@@ -40,7 +40,9 @@ namespace FactoryPad.Pocket
                 request=pending==null ? "" : pending.Id, ip=pending==null ? "" : pending.Address,
                 accessFailed=accessFailed,
                 url=host==null ? "" : host.Url, code=host!=null && host.RequireCode ? host.Code : "",
-                peer=host==null ? "" : host.Peer, failed=failed, version=version,
+                // Released 0.3.0 compares this legacy protocol field for equality.
+                // Later mods read the actual installed version from helperVersion.
+                peer=host==null ? "" : host.Peer, failed=failed, version="0.3.0", helperVersion=version,
                 temporary=temporary ? session : ""
             };
             try

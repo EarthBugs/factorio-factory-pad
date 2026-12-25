@@ -12,7 +12,7 @@ function Read-StreamSource([string]$path) {
 $parts=foreach ($name in 'Game','Stream','SubnetExemptions','Pairing','Server') {
     Read-StreamSource "companion\$name.cs"
 }
-$parts+=foreach ($name in 'NativeInput','GameWindow','VideoEncoder','VideoPipe','IconLibrary','WebAsset') {
+$parts+=foreach ($name in 'NativeInput','GameWindow','VideoEncoder','VideoPipe','IconLibrary','EntityFrames','Webp','WebAsset','ModWeb') {
     Read-StreamSource "host\$name.cs"
 }
 $parts+=Read-StreamSource 'tests\host\StreamFixture.cs'
@@ -22,9 +22,9 @@ $code=(@('#define STREAM_SCRIPT')+$imports+$body) -join [char]10
 if($NoEncoder){ $code=$code.Replace('tool = VideoEncoder.FindTool();','tool = null;') }
 if($Software){ $code=$code.Replace('h264_nvenc -tune', 'missing_hardware_encoder -tune') }
 if($code.Contains('GetExtendedUdpTable') -or !$code.Contains('class StreamFixture')){throw 'Unexpected target'}
-Add-Type -ReferencedAssemblies System.dll,System.Core.dll,System.Web.Extensions.dll,System.Runtime.Serialization.dll,System.Xml.dll,System.Drawing.dll -TypeDefinition $code
+Add-Type -ReferencedAssemblies System.dll,System.Core.dll,System.Web.Extensions.dll,System.Runtime.Serialization.dll,System.Xml.dll,System.Drawing.dll,System.IO.Compression.dll -TypeDefinition $code
 $settings=Join-Path $root 'agent\temp\stream\settings'
-$server=[FactoryPad.Pocket.Server]::new(34961,$settings)
+$server=[FactoryPad.Pocket.Server]::new(34961,$settings,'0.0.0')
 try {
     $server.SetBackground($true)
     foreach ($path in Get-ChildItem -LiteralPath (Join-Path $root 'web') -File) {

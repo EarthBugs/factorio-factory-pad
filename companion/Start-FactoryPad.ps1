@@ -147,7 +147,7 @@ if (-not ('FactoryPad.Pocket.Server' -as [type])) {
     [FactoryPad.Webp]::DirectoryPath=$PSScriptRoot
 }
 function New-PadServer {
-    $service=[FactoryPad.Pocket.Server]::new($GamePort,$PreferencesDirectory)
+    $service=[FactoryPad.Pocket.Server]::new($GamePort,$PreferencesDirectory,'@VERSION@')
     # @BROWSER@
     return $service
 }

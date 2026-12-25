@@ -14,10 +14,12 @@ _G.remote.add_interface("factory-pad-test",{
     if f.body.details.guide then
       local guide=f.body.details.guide
       for _,name in ipairs({"factory_pad_download","factory_pad_launch"}) do
-        assert(guide[name].read_only)
-        Share.click(game.get_player(index),name)
+        if guide[name] then
+          assert(guide[name].read_only)
+          Share.click(game.get_player(index),name)
+        end
       end
-      result.setup={url=guide.factory_pad_download.text,launch=guide.factory_pad_launch.text,
+      result.setup={url=guide.factory_pad_download.text,launch=guide.factory_pad_launch and guide.factory_pad_launch.text,
         asset=guide.children[3].caption[3],sections=#guide.children}
     end
     if #content==3 then

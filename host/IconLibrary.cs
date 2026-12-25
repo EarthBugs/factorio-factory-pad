@@ -279,6 +279,13 @@ namespace FactoryPad
                 signal-white=signal_white signal-yellow=signal_yellow");
             Add(files, @"core\graphics\icons", @"
                 signal-any-quality=any-quality");
+            Add(files, @"core\graphics\icons\alerts", @"
+                fp-alert-plug=electricity-icon-unplugged fp-alert-power=electricity-icon-red
+                fp-alert-fuel=fuel-icon-red fp-alert-ammo=ammo-icon-red fp-alert-fluid=fluid-icon-red
+                fp-alert-frozen=frozen-icon fp-alert-nutrients=nutrients-icon-red
+                fp-alert-pipe=pipeline-disabled-icon fp-alert-depleted=resources-depleted-icon
+                fp-alert-network=too-far-from-roboport-icon fp-alert-path=no-path-icon
+                fp-alert-recharge=recharge-icon fp-alert-link=broken-link-icon");
             Add(files, @"elevated-rails\graphics\icons", @"
                 elevated-curved-rail-a=elevated-curved-rail elevated-curved-rail-b elevated-half-diagonal-rail
                 elevated-straight-rail=elevated-rail rail-ramp rail-support");

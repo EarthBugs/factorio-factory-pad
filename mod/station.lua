@@ -370,6 +370,9 @@ local function describe(p,e)
     network=circuit_info(p,e),inventories=inventory_info(p,e),
     logic=Logic.read(p,e,kind,pr,current),
     logistics=Requests.read(p,e,current),device=Devices.read(p,e,kind,pr,ghost)}
+  if info.status=="no_power" and not prop(e,"electric_network_id") then
+    info.status="not_plugged_in_electric_network"
+  end
   if info.status then
     local text,ready=Labels.label(p,"status",info.status,{"entity-status."..info.status:gsub("_","-")})
     if ready and text~=info.status then info.statusLabel=text end

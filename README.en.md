@@ -6,13 +6,13 @@ Control a single-player Factorio 2.1 game running on Windows from a browser on y
 
 ## Download
 
-You need the game mod and a matching Windows helper on the gaming PC. The mod reads the map and applies actions. The helper serves the page. Your phone only needs a browser.
+The game mod includes the browser interface and map. The Windows helper serves the page on your network and reads artwork from the local Factorio installation. Your phone only needs a browser.
 
 [Windows downloads](https://github.com/EarthBugs/factorio-factory-pad/releases) · [Factorio Mod Portal](https://mods.factorio.com/mod/factory-pad)
 
 ### Installed through the in-game mod browser
 
-Check the version in Mods → Manage. **Download the Windows helper script separately from GitHub**. Find the matching release above, expand Assets and choose `FactoryPad-Windows_<version>.zip`.
+Load a single-player save and click FactoryPad in the top left to see the required helper version. **Download the Windows helper separately from GitHub**. Open Assets for that release or a newer one and choose `FactoryPad-Windows_<version>.zip`.
 
 ### Starting on GitHub
 
@@ -45,11 +45,13 @@ Save and quit if the game is running. Restart as configured above. Check Factory
 
 ## Update or uninstall
 
-Extract the Windows ZIP matching your new mod version. Run its Setup-FactoryPad.cmd and press A to update or repair. Follow the mod check. For the sign-in helper, keep the old network with A or change it with B. Press Y to confirm. The helper restarts and disconnects active sessions. Restart Factorio and refresh your browser. For a temporary session, use the new wizard.
+Normally, update the mod in Factorio, restart when prompted, load your save and click FactoryPad to share again. Refresh your browser. If you see the QR code, keep your current helper.
+
+Only when FactoryPad asks for a helper update, download the suggested Windows ZIP or a newer one. Extract it and run the new Setup-FactoryPad.cmd. Press A to update or repair, then A for the installed mod. For the sign-in helper press B, keep the old network with A and confirm with Y. The helper restarts and disconnects active sessions. Share again and refresh your browser. For temporary use, run the new wizard.
 
 To uninstall the sign-in helper, run Setup again, press B, review the files and press Y to remove them or N to cancel. Setup stops sharing and removes the installed script, WebP codec and startup shortcut. To stop using FactoryPad completely, disable the mod and remove its Steam option or optional game shortcut.
 
-In the temporary window, P toggles pairing, R disconnects and generates a new code, N edits subnet exemptions and B toggles background operation. If scripts are restricted, the optional matching `FactoryPad.exe` can share manually. To reduce map traffic, keep `FactoryPad-webp.dll` from the Windows ZIP beside the executable. Without it the host uses PNG. Run one host at a time.
+In the temporary window, P toggles pairing, R disconnects and generates a new code, N edits subnet exemptions and B toggles background operation. If scripts are restricted, a compatible `FactoryPad.exe` can share manually. To reduce map traffic, keep `FactoryPad-webp.dll` from the Windows ZIP beside the executable. Without it the host uses PNG. Run one host at a time.
 
 Keep Windows signed in, the PC awake and the simulation running. Simple mode stays available by default when the PC locks or Remote Desktop disconnects. The same pairing and network rules apply. Press `B` in the script or change the desktop checkbox to disable this. Video and native input require an unlocked desktop.
 
@@ -58,6 +60,8 @@ Select a locomotive or open Trains in the expanded tool drawer (O). On desktop, 
 ### Controls
 
 Simple mode loads small images first, then adds detail and smoother motion as you zoom in. The host reads artwork from Factorio, its expansions and installed mods. A building may briefly face its default direction. Unsupported graphics use a still image, an icon or a simplified drawing. ALT arrows follow the actual ports. Working machines with animation stay animated until the map switches to chart colors. On slower devices you may see a new pose only every second or two. In areas with live vision, circles with unit icons follow moving enemies. Nests appear as still images up close.
+
+A yellow plug means disconnected, a red lightning bolt means no power on a connected machine, and a yellow bolt means low power. A pump, drop or bullets warn about missing fuel, fluid or ammunition. A snowflake means frozen. A yellow circuit symbol means a control condition stopped the machine. Turn on ALT to see warnings beside recipe icons. Select the machine for its status.
 
 Open **Display and controls → Map detail threshold**. At 100%, the map asks for more detail when a texture pixel grows larger than a screen pixel. Move the slider left for earlier detail or right to reduce load. Upgrades require a sustained 60 FPS. After the first view loads, a tip appears at most once per visit if rendering drops below 30 FPS. The setting stays in this browser.
 

@@ -112,7 +112,13 @@ script.on_nth_tick(1,function()
       for _,a in ipairs(storage.line) do if a.valid and a.status==defines.entity_status.working then working=working+1 end end
       local delivered={}
       for i,r in ipairs(storage.arms) do delivered[i]=r.total end
-      helpers.write_file("fixture.json",helpers.table_to_json{scenario="pad-test",working=working,delivered=delivered,
+      local warnings={}
+      for i,entity in ipairs(storage.warnings or {}) do
+        for name,id in pairs(defines.entity_status) do
+          if entity.status==id then warnings[i]={name,entity.electric_network_id or false} end
+        end
+      end
+      helpers.write_file("fixture.json",helpers.table_to_json{scenario="pad-test",working=working,delivered=delivered,warnings=warnings,
         bugs=game.surfaces[1].count_entities_filtered{type="unit",area={{-9,3},{9,6}}},
         flying=game.surfaces[1].count_entities_filtered{type="logistic-robot"},seed=tostring(game.surfaces[1].map_gen_settings.seed),
         pocket=true,tick=game.tick,width=1920,height=1080,lod=#storage.line},false)
@@ -121,6 +127,32 @@ script.on_nth_tick(1,function()
 end)
 if script.test_arg=="fp-data" then
   script.on_event(defines.events.on_udp_packet_received,function(e)
+    if e.payload=="PAD-TEST-WARN:"..tostring(game.surfaces[1].map_gen_settings.seed) then
+      if storage.warnings then
+        storage.warnings[4].get_inventory(defines.inventory.turret_ammo).clear()
+        return
+      end
+      local p=game.get_player(1)
+      local s=p.surface
+      local function sample(name,x,y) return place(s,p,name,x,y or -35.5) end
+      local unplugged=sample("assembling-machine-2",-9.5)
+      local blackout=sample("assembling-machine-2",-4.5)
+      unplugged.set_recipe("iron-gear-wheel")
+      blackout.set_recipe("iron-gear-wheel")
+      sample("small-electric-pole",-3.5,-37.5)
+      local burner=sample("stone-furnace",0,-35)
+      burner.insert{name="iron-ore",count=5}
+      local turret=sample("gun-turret",4,-35)
+      local drill=sample("burner-mining-drill",8,-35)
+      drill.insert{name="coal",count=5}
+      local circuit=sample("constant-combinator",11.5)
+      circuit.get_or_create_control_behavior().enabled=false
+      storage.warnings={unplugged,blackout,burner,turret,drill,circuit}
+      p.force.chart(s,{{-32,-55},{32,-32}})
+    end
+    if e.payload=="PAD-TEST-SUPPLY:"..tostring(game.surfaces[1].map_gen_settings.seed) and storage.warnings then
+      storage.warnings[4].insert{name="firearm-magazine",count=10}
+    end
     if e.payload=="PAD-TEST-DOCK:"..tostring(game.surfaces[1].map_gen_settings.seed) then
       storage.hub.get_inventory(defines.inventory.roboport_robot).insert{name="construction-robot",count=1}
     end

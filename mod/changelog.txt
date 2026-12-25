@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.1
+Date: 2026-12-25
+  Features:
+    - The web interface now ships in the mod. Update the Windows helper once to 0.3.1 or newer. Future compatible updates need only the in-game mod browser and a page refresh.
+    - The in-game FactoryPad panel checks the minimum helper version and gives upgrade instructions when required.
+    - Show machine warnings on the Simple map. Distinguish unplugged machines, blackouts, low power, missing fuel, ammo or fluid, frozen machines and circuit stops. Keep ALT icons visible.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.0
 Date: 2026-12-25
   Features:

@@ -41,6 +41,7 @@ namespace FactoryPad
         public bool Required {get {return required;}}
         public bool Background {get {return background;}}
         public string Subnets {get {return subnets.Text;}}
+        internal string HelperVersion {get;set;}
 
         internal Pairing(string directory,int gamePort,Func<int,bool> check,Action<bool> apply,Action<SubnetExemptions> applySubnets)
         {
@@ -51,6 +52,7 @@ namespace FactoryPad
             change=apply;
             changeSubnets=applySubnets;
             port=gamePort;
+            HelperVersion=String.Empty;
             var saved=Read();
             required=saved.Required;
             // Old hosts wrote only pairing and subnet preferences.
@@ -177,6 +179,13 @@ namespace FactoryPad
                         socket.Client.ReceiveTimeout=320;
                         SyncCode(socket);
                         SyncSubnets(socket);
+                        // Manual hosts have no FPUI heartbeat. Report the version
+                        // after preference replies, without waiting on legacy mods.
+                        if (!String.IsNullOrEmpty(HelperVersion))
+                        {
+                            var msg=Encoding.ASCII.GetBytes("FPWEB:"+Guid.NewGuid().ToString("N")+":"+HelperVersion);
+                            socket.Send(msg,msg.Length);
+                        }
                         warned=false;
                     }
                 }

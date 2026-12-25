@@ -7,6 +7,7 @@ param(
     [switch]$Bridge,
     [switch]$Pocket,
     [switch]$PairingTest,
+    [switch]$NextWebTest,
     [switch]$Showcase,
     [switch]$Lod,
     [switch]$InstalledProfile,
@@ -20,11 +21,12 @@ if ($Lod) {$Showcase=$true}
 if ($InstalledProfile -and !($Pocket -and $Lod -and $Profile -eq 'space-age')) {throw 'Use -InstalledProfile with -Pocket -Lod -Profile space-age.'}
 if ($Lod -and $GamePort -eq 34871) {$GamePort=34885}
 if ($Lod -and $CheckShowcase) {throw '-CheckShowcase belongs to the separate showcase scenario.'}
-if ($BaselineMod -and !($Lod -and $Pocket)) {throw 'BaselineMod requires -Lod -Pocket.'}
+if ($BaselineMod -and !($Pocket -and ($Lod -or ($PairingTest -and !$NextWebTest)))) {throw 'Use a baseline only in a disposable LOD or pairing test.'}
 $root=Split-Path -Parent $PSScriptRoot
 $game=(Resolve-Path -LiteralPath $Factorio).Path
 if([IO.Path]::GetFileName($game) -ine 'factorio.exe'){throw 'Expected a local Factorio executable.'}
 if ($PairingTest -and !$Pocket) {throw '-PairingTest is limited to -Pocket scenarios'}
+if ($NextWebTest -and (!$PairingTest -or $Lod -or $GamePort -ne 34875)) {throw 'Use -NextWebTest with -PairingTest -Pocket -GamePort 34875'}
 if ($CheckShowcase -and !($Interactive -and $Showcase)) {throw '-CheckShowcase needs -Interactive -Showcase.'}
 if (!$Interactive) {Get-Command node -ErrorAction Stop | Out-Null}
 if ([int]$Bridge.IsPresent+[int]$Interactive.IsPresent+[int]$Pocket.IsPresent -gt 1) {throw 'Choose one test mode at a time.'}
@@ -59,6 +61,8 @@ $runType=if($Interactive){'visible'}elseif($Bridge){'bridge'}elseif($Pocket){'po
 $data=Join-Path $root "agent\temp\$runType-$Profile"
 if ($BobModDirectory) { $data+='-bob' }
 if ($Pocket -and $GamePort -ne 34871) { $data+="-$GamePort" }
+if ($NextWebTest) {$data+='-next-web'}
+if ($PairingTest -and $BaselineMod) {$data+='-legacy-web'}
 if ($Showcase) {
     if (!$Pocket -and !$Interactive) {throw 'Choose -Pocket or -Interactive for the showcase.'}
     $data+='-showcase'
@@ -70,7 +74,8 @@ $mods=Join-Path $data 'mods'
 foreach($dir in @($scenario,$mods)){
     if(-not(Test-Path -LiteralPath $dir)){New-Item -Path $dir -ItemType Directory | Out-Null}
 }
-Copy-Item -LiteralPath $archive -Destination $mods -Force
+if ($NextWebTest) {$archive=& (Join-Path $root 'tests\next-web.ps1') $archive $mods}
+else {Copy-Item -LiteralPath $archive -Destination $mods -Force}
 if ($PairingTest -or $Lod) {
     # A scenario cannot change another mod's settings. Add this test driver
     # only to the copy inside the disposable scenario, never to dist.
@@ -180,7 +185,11 @@ if($Interactive){
         Start-Process -FilePath $game -WorkingDirectory (Split-Path -Parent $game) -ArgumentList $arguments -WindowStyle Normal
     }
     if ($Lod) {
-        powershell.exe -NoProfile -File $scriptPath -LodReview -GamePort $GamePort -Port 34946 -GamePath $game -PreferencesDirectory (Join-Path $data 'review')
+        $previousMods=$env:FACTORYPAD_MOD_DIRECTORY
+        try {
+            $env:FACTORYPAD_MOD_DIRECTORY=$mods
+            powershell.exe -NoProfile -File $scriptPath -LodReview -GamePort $GamePort -Port 34946 -GamePath $game -PreferencesDirectory (Join-Path $data 'review')
+        } finally {$env:FACTORYPAD_MOD_DIRECTORY=$previousMods}
         if ($LASTEXITCODE) {throw 'Review host stopped with an error.'}
     } elseif ($Showcase) {
         Write-Host '进入独立场景后，点左上角「掌上工厂」，扫码打开简洁模式。'

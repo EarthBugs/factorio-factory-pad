@@ -6,7 +6,9 @@
 
 ## 从哪里开始看
 
-游戏内共享使用 `mod/sharing.lua` 与 `companion/Standby.cs`。登录启动器用 `-Standby`，每半秒核对一次本机 UDP 端口所属的 Factorio 进程，发出带随机编号的 `FPUI:` 状态消息。只接受回显编号和 0 或 1，游戏无法指定监听地址或执行命令。进程退出、换实例、主动停止或连续 12 秒无回应时关闭网页。启动请求仅在当前游戏会话有效。二维码由 `mod/address_qr.lua` 按版本 2-L 编码，只放 IPv4 网页地址。手动启动仍走普通脚本。启动器上报的版本为空或与当前模组不同，游戏会清除开启请求并显示对应版本的安装说明。
+游戏内共享使用 `mod/sharing.lua` 与 `companion/Standby.cs`。登录启动器用 `-Standby`，每半秒核对一次本机 UDP 端口所属的 Factorio 进程，发出带随机编号的 `FPUI:` 状态消息。只接受回显编号和约定的开关、审批指令，游戏无法指定监听地址或执行命令。进程退出、换实例、主动停止或连续 12 秒无回应时关闭网页。启动请求仅在当前游戏会话有效。二维码由 `mod/address_qr.lua` 按版本 2-L 编码，只放 IPv4 网页地址。手动启动仍走普通脚本。启动器用 `helperVersion` 上报真实版本。`version` 保留旧协议的固定值，兼容已发布且只接受等号匹配的模组。新模组优先取真实版本，缺失时取旧字段，按三段数字比较。未报版本、格式不对或低于 `mod/browser.lua` 的 `minimum` 才拦截并在游戏内显示升级步骤。
+
+网页主副本在模组内。构建时 `tools/browser.ps1` 把 web 目录下的 UTF-8 源文按文件名和字节长度拼入 `browser.txt`，把 SHA-256 填进 ZIP 内的 `browser.lua`。脚本与桌面版都用 `host/ModWeb.cs`。打开首页时通过本机 UDP 的 `FPWEB` 向正在运行的游戏询问已加载版本、最低启动器版本和网页校验值。路径只能来自本机，在标准或便携版的 mods 目录读取对应 ZIP。用 `--mod-directory` 的独立场景需在启动器进程设置 `FACTORYPAD_MOD_DIRECTORY` 指向同一目录。只在内存解析浏览器文本，整包校验后一次切换，不接受 UDP 传入的路径或脚本。常规网页不应每个资源都查游戏。首页响应头 `X-FactoryPad-Web` 为 `mod/版本/校验值`，未载入游戏或老模组使用 `embedded/启动器版本`。若已收到清单但 ZIP 缺失、校验失败或启动器太旧，返回 503 并说明原因，禁止混用两份资源。
 
 玩家从 `Setup-FactoryPad.cmd` 进入。打包时把 `companion/Wizard.ps1` 和 `Helper.ps1` 放进同一个脚本，前者负责单键选择和清屏，后者只管理当前用户的启动器。0 按 A 安装或更新、B 卸载。1 按 A 已装模组、B 读取游戏日志并核对 Write data path，复制前核对打包时嵌入的模组 SHA-256。2 按 A 临时共享、B 登录待机。安装与卸载都用 Y 确认、N 返回。更新先核对原网卡、快捷方式和进程，保留原网络时沿用快捷方式。临时共享用同游戏端口的互斥量通知待机脚本让出监听，游戏退出或按 Q 后释放。
 
@@ -115,6 +117,7 @@ node tests/lod-perf.mjs --drop
 node tests/lod-perf.mjs --png
 node tests/lod-motion.mjs
 node tests/lod-settings.mjs
+node tests/lod-warnings.mjs
 node --test tests/lod-threshold.test.mjs
 ```
 
@@ -135,6 +138,8 @@ node --test tests/lod-threshold.test.mjs
 `tests/lod-motion.mjs` 验证五组机械臂都有实际送货、网页爪尖半径在相邻两次游戏读数之间、伸缩幅度覆盖实际行程，并检查机器人、虫子的位置持续变化，以及关闭机器人显示后虫子仍然可见。无头测试会加速游戏，观察实际运动速度请用 `Open-Lod.cmd`。
 
 `tests/lod-settings.mjs` 核对竖屏、横屏、刷新和独立浏览器的设置，并在独立场景内给指令平台加一台机器人，确认空闲时只有天线旋转，数量变化后舱门开启并在约 780 毫秒内关闭。每次最多读取可见的 64 座己方平台。用停靠数量变化估计进出，两个采样之间净变化为零时可能漏掉动作，手动增减机器人也会触发。`tests/lod-threshold.test.mjs` 用固定的帧间隔验证 30、45、59 和 60 FPS 边界、重连后的提示次数，以及不同图片尺寸与屏幕像素比的影响。
+
+`tests/lod-warnings.mjs` 在测试场景北侧放一排[对照设备](preview/machine-warnings.png)，包括未接电网、已接电网但停电、缺燃料、缺弹、矿物耗尽和停用的设备。确认原版图标来自当前游戏，ALT 打开时警告与配方错开，补弹后警告自动消失，两台组装机的抽屉分别显示未连接电网和缺电，色块地图不叠加近景警告。模组在 `mod/atlas.lua` 的实体标记中保留低五位，从第六位起编码警告种类。调整 `warning_codes` 时同步 `web/atlas.js` 的 `warnings`、`host/IconLibrary.cs` 的图标清单和 `web/widgets.js` 的状态文字。只有可见的己方实体有警告，虚影和已标拆除的设备除外。
 
 用 `-InstalledProfile` 追加检查本机启用的模组。给上面的场景命令加这个参数，换独立游戏端口如 34887，测试脚本的 `FP_GAME_PORT` 也一起改，测试目录后缀改成 `34887-showcase-lod-installed`。这个可选检查需要本机使用 ZIP 模组，复制各启用项的最高版本及设置，掌上工厂使用工作区版本。用 `node tests/lod-coverage.mjs (Join-Path (Split-Path $env:FP_FIXTURE) 'data-raw-dump.json')` 对照同一次导出的游戏清单，验证默认图能解码、有可见像素、没有用物品图标代替，并抽查机械臂部件、跨图集动画、转向和弯轨。这里的 41 项启用配置实测共 174 种物品的放置结果，全部通过。测试不覆盖每个图层、每种模组设置或所有朝向。
 
@@ -165,7 +170,7 @@ $game = 'C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio
 
 运行 `powershell.exe -NoProfile -File .\tests\requests.ps1` 验证发行脚本的访问控制。测试模拟进入监听器的源 IP，不开放局域网端口。未授权私有 IP 最多排队 16 个，120 秒过期，拒绝后 60 秒内不再提示。FPUI 只接受当前请求编号对应的决定，保存地址时从队列取真实来源并追加 /32。临时脚本的 A 仅写当前 Server 的内存，D 拒绝。
 
-验证后台开关时先构建并执行 `tools\test-host.ps1`。用 `-Profile base -Pocket -PairingTest -GamePort 34875` 启动独立场景，在第二个终端将 `FP_PS1` 指向发行脚本，`FP_GAME_PORT` 设为 34875，`FP_WEB_PORT` 设为 34946，`FP_FIXTURE` 指向 `agent\temp\pocket-base-34875\script-output\fixture.json`。运行 `node tests\standby.mjs` 检查首次安装引导的 7 个控件（5 段说明和 2 个复制框）、未装启动器时的下载地址、同版本文件名、可复制参数、旧启动器和未上报版本的启动器被拒绝、待机、按钮开关、重开端口、配对和手机状态。ZXing 从真实 GUI 元素的宽度和图片名还原矩阵并解码。该测试不安装快捷方式，不替代实际屏幕扫码验收。
+验证后台开关时先构建并执行 `tools\test-host.ps1`。用 `-Profile base -Pocket -PairingTest -GamePort 34875` 启动独立场景，在第二个终端将 `FP_PS1` 指向发行脚本，`FP_GAME_PORT` 设为 34875，`FP_WEB_PORT` 设为 34946，`FP_FIXTURE` 指向 `agent\temp\pocket-base-34875\script-output\fixture.json`。运行 `node tests\standby.mjs` 检查首次安装引导的 7 个控件（5 段说明和 2 个复制框）、未装启动器时的下载地址、最低兼容版文件名、可复制参数、旧启动器和未上报版本的启动器被拒绝、待机、按钮开关、重开端口、配对和手机状态。ZXing 从真实 GUI 元素的宽度和图片名还原矩阵并解码。该测试不安装快捷方式，不替代实际屏幕扫码验收。 追加 `-NextWebTest` 时测试目录加 `-next-web`，模拟只升级模组，检查只存在于下一版的 JS、原有 LOD、游戏内最低版本提示和真实触屏连接。换成 `-BaselineMod .\dist\factory-pad_0.3.0.zip` 时目录加 `-legacy-web`，检查已发布模组仍可开启内置网页并使用 LOD。两个测试都使用 34875，分开运行。
 
 `powershell.exe -NoProfile -File .\tests\launch.ps1` 模拟游戏启动，在 `agent/temp/helper test` 下的独立目录中安装并替换测试启动器。测试专用端口为 UDP 34971、TCP 34972，仅用本机地址。它会验证网卡优先级、单键返回、日志匹配、错误路径重试、重复复制、带参数的游戏快捷方式、旧进程退出、新进程待机以及卸载清单。测试中拦截删除命令，只记录两个目标，绝不写入真实登录目录。
 
@@ -273,7 +278,7 @@ $fixture = '.\agent\temp\visible-base\script-output\fixture.json'
 
 | 自动取得版本的位置 | 来源和检查方法 |
 | --- | --- |
-| `mod/sharing.lua`、`mod/locale/zh-CN/factory-pad.cfg`、`mod/locale/en/factory-pad.cfg` | 从 `script.active_mods[script.mod_name]` 取已加载的版本，生成下载文件名和不匹配提示。翻译用 `__1__`、`__2__`，保留占位符。 |
+| `mod/browser.lua`、`mod/sharing.lua`、`mod/locale/zh-CN/factory-pad.cfg`、`mod/locale/en/factory-pad.cfg` | 模组版本来自 `script.active_mods[script.mod_name]`。`minimum` 单独维护，只有新功能必须依赖启动器变更时才上调。文件名取最低兼容版本，翻译保留 `__1__`、`__2__`、`__3__`。|
 | `companion/Start-FactoryPad.ps1`、`companion/Helper.ps1`、`companion/Wizard.ps1`、`companion/Standby.cs` | `tools/pack-script.ps1` 合并脚本，把 `@VERSION@` 替换成模组版本，供标题、升级检查与后台通信使用。安装检测还依赖脚本第 3 行版本和第 4 行仓库网址。 |
 | `host/Program.cs` | 窗口和说明页从程序集读取前三段。生成的 `FactoryPad.exe` 文件版本应为 `X.Y.Z.0`。 |
 | `tools/mod.ps1`、`tools/pack-script.ps1`、`tools/build.ps1` | 生成 `dist/factory-pad_X.Y.Z.zip` 及同名内层目录、`dist/FactoryPad-Windows_X.Y.Z.zip`、`Start-FactoryPad.ps1`、`FactoryPad.exe` 和 `SHA256SUMS.txt`。不要手改产物或沿用上次的校验值。 |
@@ -282,7 +287,7 @@ $fixture = '.\agent\temp\visible-base\script-output\fixture.json'
 | --- | --- |
 | GitHub 的 `README.md`、`README.en.md`、Release 标签 `vX.Y.Z`、标题、正文及附件 | 玩家说明用 `FactoryPad-Windows_版本号.zip` 等通用文件名，标清游戏模组和 Windows 启动器的分工。先核对同一版本的四个文件和校验清单，再放出下载链接。分开写清从游戏内安装和从 GitHub 下载的两条入口。不要改旧 Release。 |
 | `PORTAL.md` 和官方模组站 | 核对中英文简介、正文、Windows 下载地址和上传的模组 ZIP。通用 Releases 链接不含版本。若改用直链，标签和文件名中的两处版本都要改。模组站只上传游戏模组 ZIP。短简介用 PORTAL.md 开头的中英文两段。许可用自定义 MITNC-1.0，核对 LICENSE、脚本和压缩包中的条款。 |
-| 实际安装 | 比较游戏 `mods` 的模组 ZIP 与 `%LOCALAPPDATA%\FactoryPad\Start-FactoryPad.ps1` 和对应产物的 SHA-256。同一版本可能重新构建，名字相同仍要看内容。重载游戏和启动器后浏览器刷新。 |
+| 实际安装 | 比较游戏 `mods` 的模组 ZIP 与 `%LOCALAPPDATA%\FactoryPad\Start-FactoryPad.ps1` 和对应产物的 SHA-256。同一版本可能重新构建，名字相同仍要看内容。模组单独升级后检查首页响应头和新资源。需要新启动器时再对照它自己的发行包，保留本机偏好。 |
 
 先运行 `tools/build.ps1`，再运行 `tools/check-release.ps1`。后者检查 npm 两个文件中的三个版本、更新日志首条、桌面版版本、中英文 README、脚本绑定的模组校验值、许可、脚本标题与后台版本、ZIP 内容和校验值。文案和站点仍需人工复核。动手修改前，在本目录读取旧版本并查找引用。
 

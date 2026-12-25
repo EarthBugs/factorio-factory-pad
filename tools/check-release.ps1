@@ -26,6 +26,13 @@ Write-Host "PASS version $($info.version) and checksums"
 
 $files=@('info.json','settings.lua','control.lua','catalog.lua','camera.lua','station.lua','slot_state.lua','requests.lua','devices.lua','logic.lua','overview.lua','atlas.lua','operations.lua','draft.lua','plans.lua','selection.lua','networks.lua','map_entities.lua','belt_items.lua','world.lua','arms.lua','collection.lua','electricity.lua','changelog.txt','thumbnail.png',
     'placement.lua','guides.lua','trains.lua','data.lua','data-final-fixes.lua','frames.lua','sharing.lua','address_qr.lua','locale/en/factory-pad.cfg','locale/zh-CN/factory-pad.cfg','LICENSE')
+. (Join-Path $PSScriptRoot 'browser.ps1')
+$browser=Get-PadBrowser $root
+$manifest=[Text.Encoding]::UTF8.GetString($browser['browser.lua'])
+if ($manifest -cnotmatch 'minimum="(\d+\.\d+\.\d+)"' -or [version]$Matches[1] -gt [version]$info.version) {
+    throw 'The release must support its own minimum helper version.'
+}
+$files+=@('browser.lua','browser.txt')
 $archive=[IO.Compression.ZipFile]::OpenRead($zipFile.FullName)
 try {
     if($archive.Entries.Count -ne $files.Count){throw 'Unexpected files in mod package'}
@@ -33,7 +40,8 @@ try {
         $entry=$archive.GetEntry("$prefix/$name")
         if(!$entry){throw "Missing $name"}
         $path=if ($name -ceq 'LICENSE'){Join-Path $root $name}else{Join-Path $mod $name}
-        $hash=(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+        $hash=if ($browser.ContainsKey($name)) {[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($browser[$name]))}
+              else {(Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash}
         $s=$entry.Open()
         try { $actual=(Get-FileHash -InputStream $s -Algorithm SHA256).Hash } finally { $s.Dispose() }
         if($actual -cne $hash){throw "Mod ZIP differs from source in $name"}

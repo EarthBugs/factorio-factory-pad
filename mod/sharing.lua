@@ -2,6 +2,7 @@
 -- panel, including a previous pairing code, must not re-open on load.
 local Share={}
 local encode=require("address_qr")
+local Browser=require("browser")
 local desired,started,last,info=false,false,nil,nil
 local initialized,expiry=false,6000
 local preferences={}
@@ -72,10 +73,18 @@ local function guide(p,parent)
     box.read_only=true
     box.style.width=width
   end
-  local file="FactoryPad-Windows_"..version..".zip"
-  label("instructions",version,file)
+  local file="FactoryPad-Windows_"..Browser.minimum..".zip"
+  if info and info.mismatch then
+    label("update-guide",version,info.version,Browser.minimum)
+  else
+    label("instructions",version,file)
+  end
   field("factory_pad_download","https://github.com/EarthBugs/factorio-factory-pad/releases")
-  label("install",version,file)
+  if info and info.mismatch then
+    label("update-steps",Browser.minimum,file)
+    return
+  end
+  label("install",Browser.minimum,file)
   label("steam")
   field("factory_pad_launch","--enable-lua-udp 34871")
   label("connect")
@@ -138,10 +147,10 @@ local function render(p)
   end
   local key=not info and "missing" or info.mismatch and "mismatch" or info.failed and "failed" or
     (started and (info.peer~="" and "connected" or "online") or "idle")
-  status.caption=key=="connected" and tr(key,info.peer) or key=="mismatch" and tr(key,script.active_mods[script.mod_name]) or tr(key)
+  status.caption=key=="connected" and tr(key,info.peer) or key=="mismatch" and tr(key,info.version,Browser.minimum) or tr(key)
   status.style.font_color=started and {0.55,1,0.5} or {1,0.78,0.4}
   local details=body.details
-  local id=started and (info.url..info.code) or key
+  local id=started and (info.url..info.code) or key..(info and info.version or "")
   if details.tags.id~=id then
     details.clear()
     details.tags={id=id}
@@ -157,7 +166,7 @@ local function render(p)
   end
   access(p)
   local action=body.factory_pad_toggle
-  action.caption=tr((not info or info.mismatch) and "check" or desired and "stop" or "start")
+  action.caption=tr(not info and "check" or info.mismatch and "select-download" or desired and "stop" or "start")
   action.style=info and desired and "red_button" or "confirm_button"
   action.style.horizontally_stretchable=true
   if f.auto_center then f.force_auto_center() end
@@ -205,7 +214,7 @@ function Share.click(p,name)
   end
   if name==button and not p.gui.screen[panel] then Share.show(p);return end
   if (name==button or name=="factory_pad_toggle") and p.gui.screen[panel] then
-    if info and info.mismatch then p.print(tr("mismatch",script.active_mods[script.mod_name]));return end
+    if info and info.mismatch then Share.click(p,"factory_pad_download");return end
     desired=not info or not desired
     if not info then p.print(tr("check-hint")) end
     render(p)
@@ -221,6 +230,20 @@ function Share.tick(p)
     render(p)
   elseif not p.gui.top[button] then icon(p) end
 end
+-- Manual hosts also report their version, but cannot request sharing or
+-- override an active QR session on this read-only discovery channel.
+function Share.inspect(p,v)
+  if not v or (info and not info.probe) then return end
+  local ok,version=Browser.compatible(v)
+  if ok then
+    if info then info=nil;render(p) end
+    return
+  end
+  local changed=not info or info.version~=version
+  desired,started,last=false,false,game.tick
+  info={url="",peer="",code="",mismatch=true,probe=true,version=version}
+  if changed then render(p) end
+end
 function Share.receive(p,e)
   local nonce,msg=e.payload:match("^FPUI:(%x+):(.+)$")
   if not nonce or #nonce~=32 then return end
@@ -228,10 +251,11 @@ function Share.receive(p,e)
   if type(data)~="table" or type(data.url)~="string" or type(data.code)~="string" or type(data.peer)~="string" then return end
   if data.url~="" and not data.url:match("^http://%d+%.%d+%.%d+%.%d+:%d+/$") then return end
   if not data.peer:match("^[%d%.]*$") or not data.code:match("^%d*$") then return end
-  if data.version~=script.active_mods[script.mod_name] then
-    -- Older helpers omitted the version. Never serve their stale page as a match.
+  local compatible,version=Browser.compatible(data.helperVersion or data.version)
+  data.version=version
+  if not compatible then
     desired=false
-    data={url="",peer="",code="",mismatch=true}
+    data={url="",peer="",code="",mismatch=true,version=version}
   elseif type(data.temporary)=="string" and #data.temporary==32 and data.url~="" then
     if not info or info.temporary~=data.temporary then desired=true end
     if not desired then
@@ -245,7 +269,7 @@ function Share.receive(p,e)
   if type(data.request)~="string" or #data.request~=32 or not data.request:match("^%x+$") or
       type(data.ip)~="string" or not data.ip:match("^%d+%.%d+%.%d+%.%d+$") then data.request,data.ip="","" end
   if data.accessFailed and not (info and info.accessFailed) then p.print(tr("access-failed")) end
-  local changed=not info or info.request~=data.request or info.mismatch~=data.mismatch or info.url~=data.url or info.peer~=data.peer or info.code~=data.code or info.failed~=data.failed
+  local changed=not info or info.version~=data.version or info.request~=data.request or info.mismatch~=data.mismatch or info.url~=data.url or info.peer~=data.peer or info.code~=data.code or info.failed~=data.failed
   -- Heartbeats are real-time. Accelerated simulations run many more ticks
   -- between them. At normal speed allow at least five seconds of silence.
   if last then expiry=math.min(12000,math.max(300,(game.tick-last)*5)) end
