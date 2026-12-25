@@ -76,4 +76,4 @@ The Windows ZIP contains the game mod ZIP and a separate Windows helper. Extract
 
 In Simple mode, use WASD or left-drag to pan, wheel to zoom and Esc to go back. Right-click to start a selection, then left-click to add or right-click to subtract. Keep Windows signed in and the PC awake. Simple mode stays available while locked by default. Streaming pauses while locked. Use a trusted LAN. HTTP traffic is unencrypted. Keep the pairing code private. One device controls the game at a time.
 
-[MITNC-1.0](https://github.com/EarthBugs/factorio-factory-pad/blob/main/LICENSE)
+[MITNC-1.1](https://github.com/EarthBugs/factorio-factory-pad/blob/main/LICENSE)

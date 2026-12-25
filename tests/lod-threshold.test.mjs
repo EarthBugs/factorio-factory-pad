@@ -1,6 +1,83 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {lod} from "../web/lod.js";
+import {lod,artDirection} from "../web/lod.js";
+
+test("eight turns share four belt animations and never borrow the default direction",()=>{
+  const id="fast-transport-belt";
+  lod.connect(()=>{});
+  lod.headroom=Infinity;
+  const map={near:true,camera:{px:60},dpr:1};
+  for (let tier=0;tier<=2;tier++) {
+    lod.begin(map);
+    lod.detail=tier;
+    for(const dir of [5,6,8,11]) {
+      lod.cache.set([dir,tier,0,id].join(":"),{id,dir,tier,step:0,count:1,density:16*2**tier});
+    }
+    for(const [bend,expected] of [[-1,[22,8,11,21]],[1,[6,5,27,24]]]) {
+      for(let i=0;i<4;i++) {
+        assert.equal(artDirection("transport-belt",4*i,{bend}),expected[i]);
+        const p=lod.pose(id,4*i,0,"transport-belt",{bend});
+        assert.equal(p.dir,expected[i]&15);
+        assert.equal(p.tier,tier);
+      }
+    }
+    assert.equal(lod.views.size,4);
+  }
+  lod.cache.clear();
+  lod.stop();
+});
+
+test("an idle map finishes an approved texture tier without authorizing a new one",()=>{
+  lod.connect(()=>{});
+  const map={near:true,ready:true,camera:{px:100},dpr:1};
+  const id="straight-rail";
+  lod.cache.set("0:0:0:"+id,{id,dir:0,tier:0,step:0,count:1,density:16,bytes:1024});
+  lod.bytesInUse=1024;
+  lod.headroom=Infinity;
+  lod.detail=1;
+  lod.begin(map);
+  lod.pose(id,0,0,id);
+  lod.headroom=0;
+  lod.detail=2;
+  lod.begin(map);
+  lod.pose(id,0,0,id);
+  const views=[...lod.views.values()];
+  assert.equal(views[0].texture,1);
+  assert.equal(lod.plan(views).tier,1);
+  lod.blocked=Infinity;
+  assert.equal(lod.plan(views),undefined);
+  lod.cache.clear();
+  lod.stop();
+});
+
+test("first visible rail shape keeps its own lighting at all three levels",()=>{
+  lod.connect(()=>{});
+  const map={near:true,camera:{px:60},dpr:1};
+  lod.headroom=Infinity;
+  for (const prefix of ["","elevated-"]) {
+    for (const kind of ["curved-rail-a","curved-rail-b","straight-rail","half-diagonal-rail"]) {
+      const id=prefix+kind;
+      for (let dir=0;dir<(kind.startsWith("curved")?16:8);dir+=2) {
+        assert.equal(artDirection(id,dir),dir);
+        lod.begin(map);
+        lod.pose(id,dir,0,id);
+        const first=lod.plan([...lod.views.values()]);
+        assert.equal(first.dir,dir);
+        assert.equal(first.tier,0);
+        for(let tier=0;tier<=2;tier++){
+          lod.cache.set([dir,tier,0,id].join(":"),{id,tier,dir,step:0,count:1,density:16*2**tier});
+          lod.detail=tier;
+          lod.begin(map);
+          const pose=lod.pose(id,dir,0,id);
+          assert.equal(pose.dir,dir);
+          assert.equal(pose.tier,tier);
+        }
+      }
+    }
+  }
+  lod.cache.clear();
+  lod.stop();
+});
 
 test("detail waits for 60 FPS, low FPS hint waits for first paint and survives reconnect", () => {
   let clock=100, hints=0;
@@ -49,6 +126,7 @@ test("detail waits for 60 FPS, low FPS hint waits for first paint and survives r
 
 test("threshold is per texture, follows canvas density, and ignores cached detail without headroom",()=>{
   lod.connect(()=>{});
+  lod.threshold=100;
   const map={near:true,camera:{px:0},dpr:1.5};
   for(const [id,density] of [["small",16],["large",12]]) {
     for(let tier=0;tier<=2;tier++)lod.cache.set("0:"+tier+":0:"+id,{id,tier,dir:0,step:0,count:1,density:density*2**tier});

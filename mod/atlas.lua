@@ -163,6 +163,7 @@ local function new_view(p,cmd)
 end
 -- Keep mobile units out of the chunk signatures. Only send current positions
 -- within live radar coverage. One response replaces the previous snapshot.
+local rolling={"locomotive","cargo-wagon","fluid-wagon","artillery-wagon","infinity-cargo-wagon"}
 local function units(p,cmd)
   local a,b=Camera.input(p,cmd,true),Camera.input(p,cmd)
   if not cmd.world or not a or not b or b.x<a.x or b.y<a.y or b.x-a.x>1200 or b.y-a.y>1200 then return end
@@ -199,6 +200,29 @@ local function units(p,cmd)
   -- arm as a fallback in very dense factories and for older clients.
   if cmd.value==2 or cmd.value==3 then
     local function q(v) return math.floor(v*64+.5) end
+    -- Chunk pages can be several ticks apart. Send the whole visible train
+    -- in one sample, or keep the chunk fallback if it cannot fit.
+    local area={{a.x-4,a.y-4},{b.x+4,b.y+4}}
+    local cars=p.surface.find_entities_filtered{area=area,type=rolling,limit=129}
+    if #cars<=128 then
+      local sample={}
+      for _,e in ipairs(cars) do
+        local pos=e.position
+        if visible(pos) then
+          local pr=e.prototype
+          local own=e.force==p.force
+          local meta=Map.details(e,e.type,false,own and cmd.on,own)
+          if not meta or not meta.car then sample=nil;break end
+          local flags=e.to_be_deconstructed() and 2 or own and 32*warning(e,e.status,e.type) or 0
+          sample[#sample+1]={q(pos.x),q(pos.y),e.direction,flags,meta,
+            {e.name,e.type,pr.tile_width,pr.tile_height,Frames.has(pr) and {still=true} or nil}}
+        end
+      end
+      if sample then
+        local bytes=#helpers.table_to_json(sample)
+        if budget+bytes<44000 then result.cars=sample;budget=budget+bytes end
+      end
+    end
     local arms,bots={},{}
     result.arms=arms
     -- Docking is independent of the browser's "show robots" preference.

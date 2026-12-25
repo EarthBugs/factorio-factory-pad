@@ -8,11 +8,11 @@ script.on_event(defines.events.on_player_created,function(ev)
   local s=p.surface
   s.request_to_generate_chunks({0,0},3)
   s.force_generate_chunk_requests()
-  for _,e in pairs(s.find_entities_filtered{area={{-50,-42},{50,42}}}) do
+  for _,e in pairs(s.find_entities_filtered{area={{-50,-42},{50,88}}}) do
     if e.valid and e.type~="character" then e.destroy() end
   end
   local tiles={}
-  for x=-50,49 do for y=-42,41 do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
+  for x=-50,49 do for y=-42,87 do tiles[#tiles+1]={name="grass-1",position={x,y}} end end
   s.set_tiles(tiles)
   p.teleport({1,0})
   p.force.chart(s,{{-64,-64},{64,64}})
@@ -66,8 +66,53 @@ script.on_event(defines.events.on_player_created,function(ev)
   storage.bugs={}
   p.print("中排从左到右，抓取 → 放下（格）  1 → 2    2 → 1    1 → 3    3 → 1    2 → 3。上方运铜板，下方有虫子。")
   log("LOD samples ready")
+  -- Separate from the timing benchmark, south of the production line.
+  for i=0,7 do
+    local x,y=i*4-13.5,36.5
+    local d=(i%4)*4
+    local input=(d+(i<4 and 4 or 12))%16
+    local dx,dy=math.sin(input*math.pi/8),-math.cos(input*math.pi/8)
+    place(s,p,"fast-transport-belt",x-dx,y-dy,input)
+    local bend=place(s,p,"fast-transport-belt",x,y,d)
+    place(s,p,"fast-transport-belt",x+math.sin(d*math.pi/8),y-math.cos(d*math.pi/8),d)
+    log("LOD turn "..input.." -> "..d.." "..bend.belt_shape)
+  end
+  for x=-6,0 do
+    if x==-3 then place(s,p,"fast-splitter",x+.5,41,4)
+    else for _,y in ipairs{40.5,41.5} do place(s,p,"fast-transport-belt",x+.5,y,4) end end
+  end
+  place(s,p,"beacon",3.5,41.5)
+  for i=1,3 do s.create_entity{name="tree-0"..i,position={-16+i*3,41}} end
+  s.create_entity{name="cliff",position={8,42},cliff_orientation="none-to-east"}
+  s.create_entity{name="cliff",position={12,42},cliff_orientation="west-to-none"}
+  for _,mirror in ipairs{-1,1} do
+    local x=15*mirror
+    for y=61,85,2 do place(s,p,"straight-rail",x,y,0) end
+    local d=mirror==1 and 0 or 2
+    place(s,p,"curved-rail-a",x,58,d)
+    place(s,p,"curved-rail-b",x-2*mirror,53,d)
+    for j=0,2 do place(s,p,"straight-rail",x-(5+2*j)*mirror,50-2*j,mirror==1 and 6 or 2) end
+  end
+  storage.engine=place(s,p,"locomotive",15,65,0)
+  -- A crossing with a diagonal and a switch, centred on (-31, 55).
+  for x=-47,-19,2 do place(s,p,"straight-rail",x,55,4) end
+  for y=43,69,2 do place(s,p,"straight-rail",-31,y,0) end
+  for i=-5,5 do place(s,p,"straight-rail",-30+2*i,56-2*i,2) end
+  place(s,p,"curved-rail-a",-31,58,0)
+  place(s,p,"curved-rail-b",-33,53,0)
+  for j=0,3 do place(s,p,"straight-rail",-36-2*j,50-2*j,6) end
+  place(s,p,"cargo-wagon",15,72,0)
+  place(s,p,"fluid-wagon",15,79,0)
+  p.force.chart(s,{{-50,30},{50,88}})
 end)
 script.on_nth_tick(1,function()
+  if storage.drive then
+    local loco=storage.engine
+    if (storage.drive>0 and loco.position.y<=48) or (storage.drive<0 and loco.position.y>=65) then
+      loco.train.speed=0
+      storage.drive=nil
+    else loco.train.speed=storage.drive*.004 end
+  end
   if not storage.line then return end
   for _,r in ipairs(storage.arms) do
     if r.arm.valid then r.arm.energy=100000 end
@@ -127,6 +172,9 @@ script.on_nth_tick(1,function()
 end)
 if script.test_arg=="fp-data" then
   script.on_event(defines.events.on_udp_packet_received,function(e)
+    if e.payload=="PAD-TEST-DRIVE:"..tostring(game.surfaces[1].map_gen_settings.seed) then
+      storage.drive=storage.engine.position.y<55 and -1 or 1
+    end
     if e.payload=="PAD-TEST-WARN:"..tostring(game.surfaces[1].map_gen_settings.seed) then
       if storage.warnings then
         storage.warnings[4].get_inventory(defines.inventory.turret_ammo).clear()

@@ -162,7 +162,7 @@ namespace FactoryPad
             finally {if (h!=null) h.Dispose();}
         }
 
-        Bitmap LoadFrame(string data,string[] f)
+        Bitmap LoadFrame(string data,string[] f,Dictionary<string,string> cropIndex)
         {
             string pack=f[0].TrimStart('@'), version=f[1], path=f[2].Replace('\\','/');
             if (!Regex.IsMatch(pack,@"\A[\w -][\w .-]{0,119}\z") || pack.EndsWith(".") || pack.EndsWith(" ") ||
@@ -188,7 +188,7 @@ namespace FactoryPad
             if (pack=="core" || pack=="base" || pack=="space-age" || pack=="quality" || pack=="elevated-rails" || pack=="recycler")
             {
                 using(var file=OpenLocal(data,Path.Combine(pack,relative)))
-                    return Crop(file,f);
+                    return Crop(file,f,cropIndex);
             }
             string name=pack+"_"+version;
             foreach(string root in new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Factorio","mods"),
@@ -228,7 +228,7 @@ namespace FactoryPad
             }
             return null;
         }
-        Bitmap Crop(Stream stream,string[] f)
+        Bitmap Crop(Stream stream,string[] f,Dictionary<string,string> cropIndex=null)
         {
             if (stream==null || stream.Length<33 || stream.Length>33554432) return null;
             int x=int.Parse(f[3]),y=int.Parse(f[4]),w=int.Parse(f[5]),h=int.Parse(f[6]);
@@ -242,14 +242,30 @@ namespace FactoryPad
                 stream.Position=0;
                 if (width*height>12000000)
                 {
-                    // Decode large railway atlases one at a time. Keep only
-                    // this crop so the next zoom level needn't open it again.
+                    // Decode large atlases one at a time. Recheck after
+                    // waiting in case another direction filled the cache.
                     lock(largeSheet)
-                    using(var source=Image.FromStream(stream,false,false) as Bitmap)
                     {
-                        var cut=source.Clone(new Rectangle(x,y,w,h),PixelFormat.Format32bppArgb);
-                        Remember(f[0]+"|"+f[1]+"|"+f[2].Replace('\\','/')+"|"+String.Join(",",f,3,4),cut);
-                        return cut;
+                        string prefix=f[0]+"|"+f[1]+"|"+f[2].Replace('\\','/')+"|";
+                        string key=prefix+String.Join(",",f,3,4);
+                        Bitmap found;
+                        lock(sheets) if(sheets.TryGetValue(key,out found)) return (Bitmap)found.Clone();
+                        using(var source=Image.FromStream(stream,false,false) as Bitmap)
+                        {
+                            string regions;
+                            if(rail && cropIndex!=null && cropIndex.TryGetValue(f[2],out regions))
+                            {
+                                // GDI+ stream bitmaps can re-decode the PNG on each
+                                // Clone(rect). Hold one pixel lock for every crop.
+                                var pixels=source.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadOnly,PixelFormat.Format32bppArgb);
+                                try { RememberRailCuts(pixels,prefix,regions); }
+                                finally { source.UnlockBits(pixels); }
+                                lock(sheets) if(sheets.TryGetValue(key,out found)) return (Bitmap)found.Clone();
+                            }
+                            var cut=source.Clone(new Rectangle(x,y,w,h),PixelFormat.Format32bppArgb);
+                            Remember(key,cut);
+                            return cut;
+                        }
                     }
                 }
             }
@@ -259,14 +275,50 @@ namespace FactoryPad
                 return bitmap.Clone(new Rectangle(x,y,w,h),PixelFormat.Format32bppArgb);
             }
         }
+        // One vanilla sheet occupies 128 MiB decoded. Retain only the
+        // direction rectangles named by the running game, never the sheet.
+        void RememberRailCuts(BitmapData source,string prefix,string regions)
+        {
+            int remaining=6*1024*1024;
+            string[] cuts=regions.Split(';');
+            if(cuts.Length>32) return;
+            foreach(string rect in cuts)
+            {
+                var r=rect.Split(',');
+                int x,y,w,h;
+                if(r.Length!=4 || !int.TryParse(r[0],out x) || !int.TryParse(r[1],out y) ||
+                    !int.TryParse(r[2],out w) || !int.TryParse(r[3],out h) ||
+                    w<1 || h<1 || w>1024 || h>1024 || x<0 || y<0 ||
+                    x>source.Width-w || y>source.Height-h || w*h>remaining) continue;
+                lock(sheets) if(sheets.ContainsKey(prefix+rect)) continue;
+                remaining-=w*h;
+                using(var tile=new Bitmap(w,h,PixelFormat.Format32bppArgb))
+                {
+                    var target=tile.LockBits(new Rectangle(0,0,w,h),ImageLockMode.WriteOnly,PixelFormat.Format32bppArgb);
+                    try
+                    {
+                        var row=new byte[w*4];
+                        for(int i=0;i<h;i++)
+                        {
+                            var from=IntPtr.Add(source.Scan0,checked((y+i)*source.Stride+x*4));
+                            var to=IntPtr.Add(target.Scan0,i*target.Stride);
+                            System.Runtime.InteropServices.Marshal.Copy(from,row,0,row.Length);
+                            System.Runtime.InteropServices.Marshal.Copy(row,0,to,row.Length);
+                        }
+                    }
+                    finally { tile.UnlockBits(target); }
+                    Remember(prefix+rect,tile);
+                }
+            }
+        }
         void Remember(string key,Bitmap bitmap)
         {
-            const int limit=12*1024*1024;
+            const int limit=40*1024*1024;
             int size=bitmap.Width*bitmap.Height;
             lock(sheets)
             {
-                if (sheets.ContainsKey(key) || size>limit) return;
-                while (sheetPixels+size>limit || sheets.Count>=48)
+                if (sheets.ContainsKey(key) || size>12*1024*1024) return;
+                while (sheetPixels+size>limit || sheets.Count>=192)
                 {
                     string old=fifo.Dequeue();
                     var item=sheets[old];
@@ -337,10 +389,17 @@ namespace FactoryPad
                 string keys=lines[0];
                 if (!Regex.IsMatch(keys,"^[a-f0-9]{16}$")) return null;
                 var tracks=new List<Track>();
+                var cropIndex=new Dictionary<string,string>();
                 int count=1;
                 float rate=60;
                 foreach(string line in lines)
                 {
+                    if(line.StartsWith("~",StringComparison.Ordinal))
+                    {
+                        int sep=line.IndexOf('|');
+                        if(sep>1 && sep<=350) cropIndex[line.Substring(1,sep-1)]=line.Substring(sep+1);
+                        continue;
+                    }
                     string[] fields=line.Split('\t');
                     if(fields.Length!=21 || tracks.Count>=17) continue;
                     try {
@@ -365,7 +424,7 @@ namespace FactoryPad
                         if (scale<=0 || scale>64) continue;
                         var tint=new ColorMatrix {Matrix00=Number(f[10])/255,Matrix11=Number(f[11])/255,
                             Matrix22=Number(f[12])/255,Matrix33=Number(f[13])/255};
-                        var tile=LoadFrame(data,track.At(step,rate));
+                        var tile=LoadFrame(data,track.At(step,rate),cropIndex);
                         if (tile==null) continue;
                         pixels+=tile.Width*tile.Height;
                         if (pixels>8000000) {tile.Dispose();break;}

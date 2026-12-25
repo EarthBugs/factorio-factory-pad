@@ -5,7 +5,7 @@ import { toolsIcon } from "./icons-tools.js";
 import { drawTransport, drawSignal, transportLayer, wireAnchor, drawBeltCover, drawPorts } from "./transport.js";
 import { drawBuilding } from "./buildings.js";
 import { localIcon, entityPose, whenIconReady } from "./game-icons.js";
-import { lod } from "./lod.js";
+import { lod, artDirection } from "./lod.js";
 import { BeltItems } from "./belt-items.js";
 // The mobile map consumes chunk coordinates, RGB565 survey colours and entity
 // records. This renderer never reads or decodes a captured game window.
@@ -184,7 +184,8 @@ const tint = (id) =>
       : /turbo|assembling-machine-3|green/.test(id)
         ? "#80b44d"
         : "#e6a738";
-export function object(g, pr, dir, flags, clock, meta, icon = false) {
+const layeredRail=/^(?:elevated-)?(?:straight-rail|half-diagonal-rail|curved-rail-[ab])$/;
+export function object(g, pr, dir, flags, clock, meta, icon = false, railPass=null) {
   const [id, kind, w = 1, h = 1] = pr,
     shade = tint(id);
   const on = flags & 4,
@@ -192,7 +193,14 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
   const aspect = dir % 8 === 4;
   const W = Math.max(10, (aspect ? h : w) * 32),
     H = Math.max(10, (aspect ? w : h) * 32);
-  const pose = !icon && pr[4]?.still && entityPose(id,dir,flags,kind,meta,g,w*h);
+  const original = !icon && pr[4]?.still;
+  const direction = original ? artDirection(kind,dir,meta) : 0;
+  let pose = original && entityPose(id,dir,flags,kind,meta,g,w*h,direction);
+  const steel=original && layeredRail.test(kind) && entityPose(id,dir,flags,kind,meta,g,w*h,direction|1);
+  if (pose && layeredRail.test(kind) && !steel) pose=null;
+  const rolling = kind==="locomotive" || kind.endsWith("-wagon");
+  const cover = original && (kind==="splitter" || kind==="underground-belt" || kind==="linked-belt");
+  const bed = cover && entityPose(id,(dir&12)+2,flags,"belt-bed",meta,g,w*h);
   if (
     !pose &&
     !ghost &&
@@ -208,11 +216,30 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
   }
   g.save();
   if (ghost) g.globalAlpha = 0.62;
+  if (bed && !bed.icon) g.drawImage(bed.image,bed.x,bed.y,bed.w,bed.h);
   if (pose) {
     if (pose.icon) {
       const edge = Math.max(28, Math.min(w,h) * 28);
       g.drawImage(pose.image,-edge/2,-edge/2,edge,edge);
+    } else if (rolling) {
+      // The image already includes its sampled heading. Rotate only the
+      // remaining fraction, even while a new sheet is still being decoded.
+      const turn=((meta?.angle ?? dir/16)-pose.dir/16)*2*Math.PI;
+      g.save();
+      g.translate(0,-16);
+      g.rotate(turn);
+      g.drawImage(pose.image,pose.x,pose.y+16,pose.w,pose.h);
+      g.restore();
+    } else if (direction&16) {
+      g.save();
+      g.scale(-1,1);
+      g.drawImage(pose.image,pose.x,pose.y,pose.w,pose.h);
+      g.restore();
     } else g.drawImage(pose.image,pose.x,pose.y,pose.w,pose.h);
+    if (steel && !steel.icon && steel.dir!==pose.dir) {
+      if (railPass) railPass.push([steel,g.getTransform(),g.globalAlpha]);
+      else g.drawImage(steel.image,steel.x,steel.y,steel.w,steel.h);
+    }
     if (kind==="roboport") {
       const rotor=entityPose(id,1,flags|4,"part",meta);
       if (rotor?.dir===1 && !rotor.icon)
@@ -245,6 +272,8 @@ export function object(g, pr, dir, flags, clock, meta, icon = false) {
         }
       }
     }
+  } else if (original && rolling) {
+    // Do not flash a schematic train while the first real pose is in flight.
   } else if (drawTransport(g, pr, dir, flags, clock, shade, meta)) {
     // Directional geometry is shared with previews and the build picker.
   } else if (!icon && drawBuilding(g, pr, dir, flags, clock)) {
@@ -759,6 +788,7 @@ class Swarm {
     this.arms = new Map();
     this.ports = new Map();
     this.bots = [];
+    this.cars=null;
     this.liveBots = false;
   }
   schedule(ms) {
@@ -775,8 +805,8 @@ class Swarm {
     if (this.flight && performance.now()-this.flight.time<1500) return;
     const a=m.world(0,0), b=m.world(1,1);
     this.seq=this.seq>=1999999999?1900000001:this.seq+1;
-    this.flight={seq:this.seq,time:performance.now(),surface:m.scene.surface};
-    m.send({ type:"atlas",mode:"units",page:0,gesture:this.seq,steps:m.near ? (m.robots?3:2) : 0,
+    this.flight={seq:this.seq,time:performance.now(),surface:m.scene.surface,a,b};
+    m.send({ type:"atlas",mode:"units",page:0,gesture:this.seq,down:!!m.alt,steps:m.near ? (m.robots?3:2) : 0,
       ax:Math.max(-999999,a.x-2),ay:Math.max(-999999,a.y-2),
       x:Math.min(999999,b.x+2),y:Math.min(999999,b.y+2) });
     this.schedule(1600);
@@ -798,6 +828,17 @@ class Swarm {
     this.period=Math.min(260,Math.max(55,now-(this.time||now)));
     this.time=now;
     this.moving=false;
+    const previousCars=this.cars;
+    this.cars=m.near && d.cars!=null ? new Map() : null;
+    this.bounds=job;
+    if (this.cars) for (const [qx,qy,dir,flags,meta,pr] of list(d.cars)) {
+      const x=qx/64,y=qy/64,old=previousCars?.get(meta.car);
+      const follow=old && Math.hypot(old.x-x,old.y-y)<10;
+      const dx=follow ? old.x-x : 0,dy=follow ? old.y-y : 0;
+      const da=follow ? (old.meta.angle-meta.angle+1.5)%1-.5 : 0;
+      if (!old || dx || dy || da || flags!==old.flags) this.moving=true;
+      this.cars.set(meta.car,{x,y,dx,dy,da,dir,flags,meta,pr});
+    }
     this.rows=rows.map(([type,id,a,b])=>{
       const name=d.types[type-1], x=a/64, y=b/64, old=id && previous.get(id);
       const follow=old && old.name===name && Math.hypot(old.x-x,old.y-y)<6;
@@ -833,13 +874,14 @@ class Swarm {
       return {id,name,x,y,dx:follow?old.x-x:0,dy:follow?old.y-y:0,face,
         pr:[name,build?"construction-robot":"logistic-robot",1,1,still?{still:true}:null]};
     }) : [];
-    if (this.moving || this.settling || previous.size!==this.rows.length || last.size!==this.arms.size ||
+    if (this.moving || this.settling || previousCars?.size!==this.cars?.size ||
+        previous.size!==this.rows.length || last.size!==this.arms.size ||
         bots.size!==this.bots.length || live!==this.liveBots ||
         this.rows.some(r=>previous.get(r.id)?.name!==r.name) ||
         this.bots.some(r=>bots.get(r.id)?.face!==r.face)) m.invalidate();
     this.liveBots=live;
     this.settling=this.moving;
-    const busy=rows.length+this.bots.length+this.arms.size;
+    const busy=rows.length+this.bots.length+this.arms.size+(this.cars?.size||0);
     this.schedule(!busy ? (this.ports.size ? 180 : 640) : !m.near ? 400 : busy>180 || m.camera.px<18 || m.lod.blocked>now ? 240 :
       this.moving || this.bots.length ? 75 : 175);
   }
@@ -866,7 +908,7 @@ class Swarm {
     return {arm:[length*Math.cos(angle),length*Math.sin(angle)],held:k>.5 ? a.wasHeld : a.held};
   }
   draw(g,u,v,px) {
-    if (!this.rows.length && !this.bots.length && !this.arms.size) return;
+    if (!this.rows.length && !this.bots.length && !this.arms.size && !this.cars?.size) return;
     const k=this.blend();
     if (this.map.robots && this.map.near) for (const r of this.bots) {
       const x=u+(r.x+k*r.dx)*px,y=v+(r.y+k*r.dy)*px;
@@ -1312,6 +1354,19 @@ export class MapView {
     this.planRails = [];
     this.traffic = [];
     const near = this.near;
+    const cars=near && lod.time-this.swarm.time<1500 && this.swarm.cars;
+    if (cars?.size) {
+      const k=this.swarm.blend();
+      for (const r of cars.values()) {
+        const {pr,flags,dir}=r;
+        const x=r.x+k*r.dx,y=r.y+k*r.dy,xx=u+x*px,yy=v+y*px;
+        if (xx<-5*px || xx>w+5*px || yy<-5*px || yy>h+5*px) continue;
+        const meta={...r.meta,angle:(r.meta.angle+k*r.da+1)%1};
+        this.traffic.push({x,y,kind:pr[1],id:meta.train,angle:meta.angle});
+        all.push([pr,xx,yy,dir,flags,meta,transportLayer(pr[1],meta),0,1]);
+        if (flags>>>5) badges.push([flags>>>5,xx,yy,Math.min(pr[2],pr[3]),this.alt && meta.alt?.length]);
+      }
+    }
     this.motion = false;
     const dim = 32 * px;
     const edge = (n) => Math.round(n * this.dpr) / this.dpr;
@@ -1337,7 +1392,14 @@ export class MapView {
               continue;
             }
             if (mark[2] === "train" || mark[2] === "stop") {
-              this.traffic.push({x:tx*32+mark[0]/64,y:ty*32+mark[1]/64,kind:mark[2],id:mark[3],angle:mark[4]});
+              const wx=tx*32+mark[0]/64,wy=ty*32+mark[1]/64;
+              if (mark[2]==="train" && mark[7]) {
+                if (cars && wx>=this.swarm.bounds.a.x-6 && wx<=this.swarm.bounds.b.x+6 &&
+                    wy>=this.swarm.bounds.a.y-6 && wy<=this.swarm.bounds.b.y+6) continue;
+                const pr=[mark[5],mark[6],2,6,{still:true}];
+                all.push([pr,u+wx*px,v+wy*px,0,0,{angle:mark[4]},1,0,1]);
+              }
+              this.traffic.push({x:wx,y:wy,kind:mark[2],id:mark[3],angle:mark[4],original:!!mark[7]});
               continue;
             }
             signals.push([x + (mark[0] * px) / 64, y + (mark[1] * px) / 64, mark[2], mark[3]]);
@@ -1346,6 +1408,11 @@ export class MapView {
         }
         for (const e of mapEntries(tile)) {
           const { pr, dir, flags, meta, layer, radius, count } = e;
+          if (cars && meta?.car) {
+            const {a,b}=this.swarm.bounds;
+            const wx=tx*32+e.x,wy=ty*32+e.y;
+            if (cars.has(meta.car) || (wx>=a.x-6 && wx<=b.x+6 && wy>=a.y-6 && wy<=b.y+6)) continue;
+          }
           if(this.alt && pr[1]==="resource" && pr[4])this.fluidOre.push([tx*32+e.x,ty*32+e.y,pr[4]]);
           if (s.item === "blueprint" && !(flags & 2) && !(dir % 4) &&
               (pr[1] === "straight-rail" || pr[1] === "legacy-straight-rail"))
@@ -1353,7 +1420,7 @@ export class MapView {
           if (meta?.cover && !(flags & 2) && s.item !== "empty")
             this.coverage.push([[...pr.slice(0,4), meta.cover],tx*32+e.x,ty*32+e.y,dir]);
           if (meta?.train || (pr[1] === "train-stop" && !(flags&1)))
-            this.traffic.push({x:tx*32+e.x,y:ty*32+e.y,kind:meta?.train?pr[1]:"stop",id:meta?.train,angle:meta?.angle});
+            this.traffic.push({x:tx*32+e.x,y:ty*32+e.y,kind:meta?.train?pr[1]:"stop",id:meta?.train,angle:meta?.angle,original:!!(meta?.train && pr[4]?.still)});
           const xx = x + e.x * px,
             yy = y + e.y * px;
           if ((!this.robots || this.swarm.liveBots) && (pr[1] === "construction-robot" || pr[1] === "logistic-robot")) continue;
@@ -1394,16 +1461,34 @@ export class MapView {
       // Draw the metal lids over the items at a tunnel or splitter mouth.
       for (const [pr, x, y, dir, flags, meta, layer] of all) {
         if (layer >= 0) break;
-        if (layer !== -1 || pr[4]?.still || pr[1] === "transport-belt" || flags & 1) continue;
+        if (layer !== -1 || pr[1] === "transport-belt" || flags & 1) continue;
+        const lid=pr[4]?.still && entityPose(pr[0],dir,flags,pr[1],meta);
         g.save();
         g.translate(x, y);
         g.scale(px / 32, px / 32);
-        g.rotate((dir * Math.PI) / 8);
-        drawBeltCover(g, pr[1], Math.max(1, Math.min(4, pr[2] || 1)), tint(pr[0]), meta);
+        if (lid && !lid.icon) g.drawImage(lid.image,lid.x,lid.y,lid.w,lid.h);
+        else {
+          g.rotate((dir * Math.PI) / 8);
+          drawBeltCover(g, pr[1], Math.max(1, Math.min(4, pr[2] || 1)), tint(pr[0]), meta);
+        }
         g.restore();
       }
     };
+    // Complete the entire track bed before laying steel. Ground and
+    // elevated tracks have separate passes, each below its own traffic.
+    const rails=[];
+    const flushRails=()=>{
+      g.save();
+      for (const [p,transform,alpha] of rails) {
+        g.setTransform(transform);
+        g.globalAlpha=alpha;
+        g.drawImage(p.image,p.x,p.y,p.w,p.h);
+      }
+      g.restore();
+      rails.length=0;
+    };
     for (let i = 0; i < all.length; i++) {
+      if (rails.length && all[i][6]!==all[i-1][6]) flushRails();
       if (cargo && all[i][6] >= 0) {
         contents();
         cargo = false;
@@ -1444,11 +1529,12 @@ export class MapView {
       g.scale(px / 32, px / 32);
       for (let step = 0; step < row; step++) {
         if ((x + step * px >= -px && x + step * px <= w + px) || row === 1)
-          object(g, pr, dir, flags, clock, meta);
+          object(g, pr, dir, flags, clock, meta, false, rails);
         g.translate(32, 0);
       }
       g.restore();
     }
+    if (rails.length) flushRails();
     if (cargo) contents();
     for (const [sx, sy, ex, ey, col, start, end, planned] of wires) {
       if(col===3 && this.wireReach) this.copper.push([sx,sy,ex,ey]);

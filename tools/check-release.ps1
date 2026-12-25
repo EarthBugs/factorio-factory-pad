@@ -74,7 +74,7 @@ try {
 } finally { $archive.Dispose() }
 $content=Get-Content -LiteralPath $scriptFile.FullName -Raw
 if (!$content.Contains((Get-FileHash -LiteralPath $zipFile.FullName).Hash) -or
-    !$content.Contains('LicenseRef-MITNC-1.0') -or !$content.Contains('function Invoke-PadSetup') -or
+    !$content.Contains('LicenseRef-MITNC-1.1') -or !$content.Contains('function Invoke-PadSetup') -or
     $content -match '@LANPROBE@|@MODHASH@') {throw 'Incomplete setup wizard or license'}
 if (!$content.Contains("FactoryPad $($info.version) |") -or $content.Contains('@VERSION@') -or
     $content.Contains('# @SETUP@') -or !$content.Contains('function Uninstall-PadHelper') -or

@@ -1,6 +1,7 @@
 -- Compact optional details for the close map. Positions of rail ends are
 -- relative to the actual rail centre, not its footprint or collision box.
 local Map={}
+local Frames=require("frames")
 local Guides=require("guides")
 local signal,chain=defines.signal_state,defines.chain_signal_state
 local lamp={
@@ -28,11 +29,15 @@ function Map.marks(p,cx,cy,showPoles)
   local x,y=cx*32,cy*32
   local markers={}
   for _,e in pairs(p.surface.find_entities_filtered{area={{x,y},{x+32,y+32}},
-      type={"rail-signal","rail-chain-signal","locomotive","train-stop"},force=p.force,limit=280}) do
+      type={"rail-signal","rail-chain-signal","locomotive","cargo-wagon","fluid-wagon",
+        "artillery-wagon","infinity-cargo-wagon","train-stop"},force=p.force,limit=280}) do
     local pos=e.position
     if pos.x>=x and pos.y>=y and pos.x<x+32 and pos.y<y+32 then
-      if e.type=="locomotive" and e.train then
-        markers[#markers+1]={round(pos.x-x),round(pos.y-y),"train",e.train.id,e.orientation}
+      if e.type=="locomotive" or e.type:find("wagon") then
+        if e.train then
+          markers[#markers+1]={round(pos.x-x),round(pos.y-y),"train",e.train.id,e.orientation,
+            e.name,e.type,Frames.has(e.prototype)}
+        end
       elseif e.type=="train-stop" then
         markers[#markers+1]={round(pos.x-x),round(pos.y-y),"stop",e.direction}
       else
@@ -140,7 +145,11 @@ local function mask(e)
   return bits
 end
 local function meta(e,t,ghost)
-  if t=="transport-belt" then
+  if t=="cliff" and not ghost then
+    return {cliff=e.cliff_orientation}
+  elseif (t=="tree" or t=="plant") and not ghost then
+    return {tree=(e.graphics_variation-1)%16}
+  elseif t=="transport-belt" then
     local shape=e.belt_shape
     if shape=="left" then return {bend=-1} end
     if shape=="right" then return {bend=1} end
@@ -157,6 +166,7 @@ local function meta(e,t,ghost)
     if c then r.color={math.floor(c.r*255),math.floor(c.g*255),math.floor(c.b*255)} end
     if not ghost then
       local train=e.train
+      r.car=e.unit_number
       r.train=train and train.id
       local front=train and train.valid and train.front_end
       local track=front and front.valid and front.rail

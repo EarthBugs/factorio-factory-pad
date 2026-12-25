@@ -59,11 +59,11 @@ Select a locomotive or open Trains in the expanded tool drawer (O). On desktop, 
 
 ### Controls
 
-Simple mode loads small images first, then adds detail and smoother motion as you zoom in. The host reads artwork from Factorio, its expansions and installed mods. A building may briefly face its default direction. Unsupported graphics use a still image, an icon or a simplified drawing. ALT arrows follow the actual ports. Working machines with animation stay animated until the map switches to chart colors. On slower devices you may see a new pose only every second or two. In areas with live vision, circles with unit icons follow moving enemies. Nests appear as still images up close.
+Simple mode loads small images first, then adds detail and smoother motion as you zoom in. The host reads artwork from Factorio, its expansions and installed mods. Rails and belts load in their actual directions from the first view. Trains retain their game artwork on the chart. Other buildings may briefly face their default direction. Unsupported graphics use a still image, an icon or a simplified drawing. ALT arrows follow the actual ports. Working machines with animation stay animated until the map switches to chart colors. On slower devices you may see a new pose only every second or two. In areas with live vision, circles with unit icons follow moving enemies. Nests appear as still images up close.
 
 A yellow plug means disconnected, a red lightning bolt means no power on a connected machine, and a yellow bolt means low power. A pump, drop or bullets warn about missing fuel, fluid or ammunition. A snowflake means frozen. A yellow circuit symbol means a control condition stopped the machine. Turn on ALT to see warnings beside recipe icons. Select the machine for its status.
 
-Open **Display and controls → Map detail threshold**. At 100%, the map asks for more detail when a texture pixel grows larger than a screen pixel. Move the slider left for earlier detail or right to reduce load. Upgrades require a sustained 60 FPS. After the first view loads, a tip appears at most once per visit if rendering drops below 30 FPS. The setting stays in this browser.
+Open **Display and controls → Map detail threshold**. At the default 80%, the map can request more detail as soon as a texture pixel spans 0.8 screen pixels. Move the slider left for earlier detail or right to reduce load. Upgrades require a sustained 60 FPS. After the first view loads, a tip appears at most once per visit if rendering drops below 30 FPS. The setting stays in this browser.
 
 Yellow logistics slots mean a delivery or pickup is pending. Red indicates a supply, robot or coverage problem. Satisfied requests return to their normal color. In production machines, red marks ingredients short of one craft, a faded icon shows what belongs in an empty slot and yellow marks a full output.
 
@@ -77,4 +77,4 @@ HTTP and WebSocket traffic is unencrypted. Use a trusted LAN, never forward the 
 
 When another private subnet reaches the listener, the first connection is blocked. Verify the IP below the QR code. **Allow and save IP** remembers only that address (/32). Remove it from the list and click Apply to revoke. In the temporary console press A to allow only for this session or D to deny. Ask the device to refresh after approval. Requests expire after two minutes. Denying suppresses repeat prompts for one minute.
 
-[MITNC-1.0 license](LICENSE) · [Development and tests](https://github.com/EarthBugs/factorio-factory-pad/blob/main/TESTING.md)
+[MITNC-1.1 license](LICENSE) · [Development and tests](https://github.com/EarthBugs/factorio-factory-pad/blob/main/TESTING.md)

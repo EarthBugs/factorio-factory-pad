@@ -1,6 +1,7 @@
 -- Capture only the source rectangles and transforms of local animation sheets.
 -- No image bytes are placed in a save or distributed in FactoryPad.
 local frames={}
+local crops={}
 local function channel(t,k,i)
   local v=t[k] or t[i]
   if v==nil then return 255 end
@@ -13,13 +14,29 @@ local pipes={"straight_vertical_single","ending_up","ending_right","corner_up_ri
   "corner_down_right","t_right","ending_left","corner_up_left","straight_horizontal","t_up","corner_down_left","t_left","t_down","cross"}
 local belt={"north","east","south","west","east_to_north","north_to_east","west_to_north","north_to_west",
   "south_to_east","east_to_south","south_to_west","west_to_south"}
+-- Sprite sheet rows are one-based. The names refer to travel directions,
+-- not the sides of the tile at which the belt enters and leaves.
+local belt_row={3,1,4,2,7,9,5,11,6,12,8,10}
+local cliffs={"north_to_south","west_to_east","east_to_west","south_to_north",
+  "west_to_north","north_to_east","east_to_south","south_to_west",
+  "west_to_south","north_to_west","east_to_north","south_to_east",
+  "west_to_none","east_to_none","north_to_none","south_to_none"}
 local function capture(pr,variant)
   local rows={}
   local kind=pr.type
+  local rolling=kind=="locomotive" or kind:find("wagon")
+  local tread=kind=="transport-belt" or (variant%4==2 and (kind=="splitter" or kind=="underground-belt" or kind=="linked-belt"))
   local cardinal=math.floor(variant/4)
   local dir=dirs[cardinal+1]
   local function layer(v,depth,sheet,shift)
-    if type(v)~="table" or depth>10 or #rows>=16 or v.draw_as_shadow or v.draw_as_light or v.draw_as_glow then return end
+    if type(v)~="table" or depth>10 or #rows>=16 or v.draw_as_shadow or v.draw_as_light or v.draw_as_glow or
+       (v.blend_mode and v.blend_mode:find("^additive")) then return end
+    -- Cargo hubs split one picture across ordered render passes. Ordinary
+    -- sprite variation lists still select a single picture below.
+    if type(v[1])=="table" and v[1].render_layer then
+      for _,part in ipairs(v) do layer(part,depth+1,sheet,shift) end
+      return
+    end
     if v.layers or v.sheets then
       for _,child in ipairs(v.layers or v.sheets) do layer(child,depth+1,sheet or v.sheets~=nil,shift) end
       return
@@ -51,9 +68,16 @@ local function capture(pr,variant)
     if sheet and not v.direction_count then index=cardinal%angles end
     if kind=="radar" and angles>1 then
       n,speed,index=angles,angles*(pr.rotation_speed or .01),0
-    elseif kind=="transport-belt" and angles>=12 then
-      index=(pr.belt_animation_set[belt[variant+1].."_index"] or ({3,1,4,2})[variant+1] or variant+1)-1
-      speed=pr.speed*(pr.animation_speed_coefficient or 32)
+    elseif tread and angles>=4 then
+      local b=(kind=="transport-belt" and variant or cardinal)+1
+      index=(pr.belt_animation_set[belt[b].."_index"] or belt_row[b])-1
+      speed=(pr.speed or 1/32)*(pr.animation_speed_coefficient or 32)
+    elseif rolling and angles>1 then
+      -- Isometric source sheets have a foreshortened vertical axis. Invert
+      -- that projection before sampling. Symmetric wagons store half a turn.
+      local theta=variant*math.pi/8
+      local physical=math.atan2(math.sin(theta)*math.sqrt(.5),math.cos(theta))
+      index=math.floor(physical*angles*(v.back_equals_front and 2 or 1)/(2*math.pi)+.5)%angles
     end
     local cols=v.line_length or (n>1 and n or angles)
     if cols<1 then cols=n end
@@ -66,6 +90,11 @@ local function capture(pr,variant)
       end
     end
     local seq=v.frame_sequence
+    if pack=="base" and path:find("^graphics/entity/rails/rail/") and n==1 and angles==1 then
+      local cut=table.concat({x,y,w,h},",")
+      crops[path]=crops[path] or {}
+      crops[path][cut]=true
+    end
     if stripe and v.stripes[2] then n=1 end
     rows[#rows+1]=table.concat({pack,mods[pack],table.concat(files,"|"),x+(stripe and stripe.x or 0),y+(stripe and stripe.y or 0),
       w,h,v.scale or 1,(d.x or d[1] or 0)+(shift and (shift.x or shift[1]) or 0),
@@ -75,16 +104,52 @@ local function capture(pr,variant)
   local mobile=kind=="unit" or kind=="spider-unit" or kind=="segmented-unit"
   local set=pr.graphics_set or pr.chargable_graphics or {}
   set=set[dir.."_graphics_set"] or set
-  if kind=="transport-belt" then layer(pr.belt_animation_set.animation_set,1)
+  if tread then
+    local art=pr.belt_animation_set and pr.belt_animation_set.animation_set
+    if kind=="splitter" then
+      for _,off in ipairs{-.5,.5} do layer(art,1,false,cardinal%2==0 and {off,0} or {0,off}) end
+    else layer(art,1) end
+  elseif kind=="splitter" then
+    layer(pr.structure,1)
+    layer(pr.structure_patch,1)
+  elseif rolling then
+    if pr.wheels and pr.joint_distance then
+      local theta=variant*math.pi/8
+      for _,off in ipairs{-.5,.5} do
+        layer(pr.wheels,1,false,{off*pr.joint_distance*math.sin(theta),-off*pr.joint_distance*math.cos(theta)})
+      end
+    end
+    layer(pr.pictures,1)
+    layer(pr.cannon_base_pictures,1)
+    layer(pr.cannon_barrel_pictures,1)
   elseif kind=="rail-signal" or kind=="rail-chain-signal" then
     layer(pr.ground_picture_set.structure,1)
   elseif kind:find("rail$") or kind:find("curved%-rail%-[ab]$") or kind=="rail-ramp" then
     local parts=pr.pictures[rail_dirs[math.floor(variant/2)+1]] or {}
-    for _,key in ipairs({"stone_path_background","stone_path","ties","backplates","metals"}) do layer(parts[key],1) end
-  elseif kind=="plant" then
-    local plant=pr.variations[1]
-    layer(plant.trunk,1)
-    layer(plant.leaves,1)
+    -- Ground rails use even numbers for the ballast and sleepers, odd
+    -- numbers for the continuous steel running above every crossing.
+    local split=kind=="straight-rail" or kind=="curved-rail-a" or kind=="curved-rail-b" or kind=="half-diagonal-rail"
+      or kind=="elevated-straight-rail" or kind=="elevated-curved-rail-a" or kind=="elevated-curved-rail-b" or kind=="elevated-half-diagonal-rail"
+    if not split or variant%2==0 then
+      for _,key in ipairs({"stone_path_background","stone_path","ties","backplates"}) do layer(parts[key],1) end
+    end
+    if not split or variant%2==1 then layer(parts.metals,1) end
+  elseif kind=="cliff" then
+    local side=pr.orientations[cliffs[variant+1]]
+    if side then layer(side.pictures,1) end
+  elseif kind=="plant" or kind=="tree" then
+    local plant=pr.variations and #pr.variations>0 and pr.variations[variant%#pr.variations+1]
+    if plant then
+      layer(plant.trunk,1)
+      if plant.leaves and not plant.leaves.tint and pr.colors and #pr.colors>0 then
+        local leaves=table.deepcopy(plant.leaves)
+        leaves.tint=pr.colors[variant%#pr.colors+1]
+        layer(leaves,1)
+      else layer(plant.leaves,1) end
+      if #rows==0 then layer(plant,1) end
+    elseif pr.pictures then
+      layer(#pr.pictures>0 and pr.pictures[variant%#pr.pictures+1] or pr.pictures,1)
+    end
   elseif kind=="pipe" then layer(pr.pictures[pipes[variant+1]],1)
   elseif kind=="heat-pipe" then layer(pr.connection_sprites,1)
   elseif kind=="inserter" and variant==1 then layer(pr.hand_base_picture,1)
@@ -138,6 +203,7 @@ end
 local function collect(pr)
   local t=pr.type
   local many=t=="pipe" or t=="transport-belt" or t=="underground-belt" or t=="locomotive" or t:find("wagon")
+    or t=="splitter" or t=="cliff" or t=="tree" or t=="plant"
     or t=="linked-belt" or t:find("^loader") or t:find("rail") or t:find("%-robot$")
   local spec,seen,keys={},{},{}
   for i=0,15 do
@@ -157,11 +223,31 @@ local function collect(pr)
   spec.keys=string.format(("%x"):rep(16),table.unpack(keys))
   frames[pr.name]=spec
 end
-local ignored={corpse=true,explosion=true,projectile=true,tree=true,resource=true,character=true,fish=true,
+local ignored={corpse=true,explosion=true,projectile=true,resource=true,character=true,fish=true,
   ["item-entity"]=true}
 for kind in pairs(defines.prototypes.entity) do
   if not ignored[kind] then
     for _,pr in pairs(data.raw[kind] or {}) do pcall(collect,pr) end
+  end
+end
+-- A small optional index lets the helper take all useful crops at once.
+-- One field per line keeps earlier helpers compatible.
+local indexes={}
+for path,rects in pairs(crops) do
+  local list={}
+  for rect in pairs(rects) do list[#list+1]=rect end
+  table.sort(list)
+  if #list<=32 then indexes[path]="\n~"..path.."|"..table.concat(list,";") end
+end
+for _,spec in pairs(frames) do
+  for key,row in pairs(spec) do
+    if key~="keys" and row:find("graphics/entity/rails/rail/",1,true) then
+      local extra=""
+      for path,index in pairs(indexes) do
+        if row:find("\t"..path.."\t",1,true) then extra=extra..index end
+      end
+      if #row+#extra<15800 then spec[key]=row..extra end
+    end
   end
 end
 data:extend{{type="mod-data",name="factory-pad-frames",data_type="factory-pad-frames",data=frames}}

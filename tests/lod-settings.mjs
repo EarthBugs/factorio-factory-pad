@@ -50,7 +50,7 @@ try {
   await page.tap('button[data-do="menu"]:visible');
   const slider=page.locator("#lodThreshold");
   await slider.waitFor({state:"visible",timeout:3000});
-  assert.equal(await slider.inputValue(),"100");
+  assert.equal(await slider.inputValue(),"80");
   await slider.press("End");
   assert.equal(await page.evaluate(()=>view.lod.threshold),200);
   assert.equal(await page.evaluate(()=>localStorage.getItem("factorypad-lod-threshold")),"200");
@@ -66,6 +66,6 @@ try {
   assert.equal(await slider.inputValue(),"200");
   const fresh=await app.browser.newPage(opts);
   await fresh.goto(app.url);
-  assert.equal(await fresh.inputValue("#lodThreshold"),"100");
+  assert.equal(await fresh.inputValue("#lodThreshold"),"80");
   console.log("LOD setting persists, isolated between browser profiles");
 } finally {await app.stop()}

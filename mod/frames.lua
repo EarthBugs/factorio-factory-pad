@@ -11,7 +11,8 @@ function Frames.reply(p,e)
   local angle,id=request:match("^(%x)\t([^%c]+)$")
   if not id or #id>180 then return end
   local spec=Frames.has(prototypes.entity[id]) and recipes[id]
-  local rows=spec and spec[tostring(tonumber(angle,16))]
+  local index=tonumber(angle,16)+1
+  local rows=spec and spec[tostring(tonumber(spec.keys:sub(index,index),16))]
   local value=rows and #rows<15800 and spec.keys.."\n"..rows or ""
   helpers.send_udp(e.source_port,key..value,p.index)
 end

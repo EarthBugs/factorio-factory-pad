@@ -1,4 +1,20 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.3
+Date: 2026-12-25
+  Changes:
+    - This release uses the MIT + No Capture License (MITNC-1.1). Previous releases retain their original licenses.
+  Bugfixes:
+    - Restore the missing body of cargo landing pads by combining all picture layers at every zoom level.
+    - Keep loading visible detail after zooming stops. Draw the steel above adjacent track beds at crossings and switches.
+    - The Windows helper can read all standard track directions in one decode per source sheet. Earlier compatible helpers still work without this speedup.
+---------------------------------------------------------------------------------------------------
+Version: 0.3.2
+Date: 2026-12-25
+  Changes:
+    - Use local game artwork for trees, cliffs and trains. Load visible track and belt directions immediately. Keep directional shading on rails and share mirrored belt turns. Increase detail earlier when the frame rate allows it.
+  Bugfixes:
+    - Fix belt corners, splitter lanes, beacon lighting and wagon orientation on curves.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.1
 Date: 2026-12-25
   Features:

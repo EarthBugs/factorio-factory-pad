@@ -3,10 +3,27 @@
 const MiB = 1024 * 1024;
 const levels = [2, 4, 8, 16, 30];
 const now = () => performance.now();
-function variant(kind, dir, meta) {
+// Low nibble selects the game sheet. Mirror bits are canvas transforms only,
+// so both hands use one network request, decoded bitmap and animation clock.
+const X=16;
+const cliffs={
+  north_to_south:0,west_to_east:1,east_to_west:2,south_to_north:3,
+  west_to_north:4,north_to_east:5,east_to_south:6,south_to_west:7,
+  west_to_south:8,north_to_west:9,east_to_north:10,south_to_east:11,
+  west_to_none:12,none_to_east:12|X,east_to_none:13,none_to_west:13|X,
+  north_to_none:14,none_to_north:14|X,south_to_none:15,none_to_south:15|X
+};
+const immediate=/^(?:(?:legacy-|elevated-)?(?:straight-rail|half-diagonal-rail|curved-rail(?:-a|-b)?)|rail-ramp|transport-belt|underground-belt|linked-belt|splitter|belt-bed|cliff)$/;
+export function artDirection(kind, dir, meta) {
   const d = (dir >> 2) & 3;
   if (kind === "transport-belt")
-    return meta?.bend < 0 ? [4,8,11,7][d] : meta?.bend > 0 ? [6,5,9,10][d] : d;
+    return meta?.bend < 0 ? [6|X,8,11,5|X][d] : meta?.bend > 0 ? [6,5,11|X,8|X][d] : d;
+  // Rails are lit differently on opposite sides. Always use the game's
+  // actual direction sheet, including during the first low-res pass.
+  if (kind.endsWith("straight-rail") || kind.endsWith("half-diagonal-rail")) return dir&6;
+  if (kind.includes("curved-rail-")) return dir&14;
+  if (kind==="cliff") return cliffs[meta?.cliff?.replaceAll("-","_")] ?? 0;
+  if (kind==="tree" || kind==="plant") return meta?.tree ?? 0;
   if (kind === "pipe") return meta?.mask || 0;
   if (kind === "underground-belt" || kind === "linked-belt" || kind.startsWith("loader")) return d*4 + (meta?.out ? 1 : 0);
   if (meta?.angle != null && (kind === "locomotive" || kind.endsWith("-wagon") || kind.endsWith("-robot")))
@@ -30,7 +47,7 @@ const index = (pose,n,i) => Math.floor(i * pose.count / n);
 const slot = (id,dir,tier,step=0) => ({id,dir,tier,step,key: [dir,tier,step,id].join(":")});
 class MapArt {
   constructor() {
-    this.threshold=100;
+    this.threshold=80;
     this.warned=false;
     this.limit = (navigator.deviceMemory <= 4 ? 24 : 48) * MiB;
     this.page = 1500000000;
@@ -69,7 +86,7 @@ class MapArt {
     this.hud?.remove();
     this.hud = null;
   }
-  move() { this.panUntil = now() + 145; this.qualification=0; }
+  move() { this.panUntil = now() + 110; this.qualification=0; }
   setThreshold(percent) {
     if (!Number.isFinite(percent) || percent<50 || percent>200) return;
     this.threshold=percent;
@@ -98,28 +115,36 @@ class MapArt {
     this.animation = Math.min(this.rate,this.speed);
   }
   // During drawing even hundreds of copies of a machine share one choice.
-  pose(id, dir=0, flags=0, kind="", meta, g, area=1) {
+  pose(id, dir=0, flags=0, kind="", meta, g, area=1, direction=artDirection(kind,dir,meta)) {
     if (!this.send || !id) return;
-    const v = variant(kind,dir,meta);
+    const v = direction & 15;
+    const exact = immediate.test(kind);
     const signal=kind==="rail-signal" || kind==="rail-chain-signal";
     const state=signal ? (kind==="rail-signal" ? {yellow:1,red:2} : {yellow:1,green:2,blue:3})[meta?.signal]||0 : 0;
     const moving = this.map?.near && !signal && !meta?.preview && kind!=="roboport" && kind!=="logistic-container" && !(flags & (1|8|16)) &&
-      ((flags & 4) || kind === "transport-belt" || kind === "splitter" || kind === "radar");
+      ((flags & 4) || kind === "transport-belt" || kind === "splitter" || kind==="belt-bed" || kind === "radar");
     const key = v+":"+state+":"+id;
     // A dragged blueprint also paints between full map paints. Preserve
     // the selected direction and size, and register newly visible parts.
     if (!this.drawing) {
       const previous=this.views?.get(key);
       if (!previous && this.map?.active) this.map.invalidate();
-      return previous?.top || this.cache.get(slot(id,0,0).key);
+      return previous?.top || this.cache.get(slot(id,exact ? v : 0,0).key);
     }
     let view = this.views.get(key);
     if (!view) {
-      const base = slot(id,0,0);
+      const base = slot(id,exact ? v : 0,0);
       const initial = this.cache.get(base.key);
-      const angle = parseInt(initial?.keys?.[v] || "0",16);
+      const angle = exact ? v : parseInt(initial?.keys?.[v] || "0",16);
       const entry = slot(id,angle,0,state<(initial?.count||1) ? state : 0);
       let still = this.cache.get(entry.key) || initial;
+      if (initial && still===initial && angle && (kind==="locomotive" || kind.endsWith("-wagon"))) {
+        for (let delta=1;delta<=8;delta++) {
+          const nearest=this.cache.get(slot(id,(angle+delta)&15,0).key) ||
+            this.cache.get(slot(id,(angle-delta)&15,0).key);
+          if (nearest) { still=nearest; break; }
+        }
+      }
       if (initial) initial.last = this.time;
       if (still) still.last = this.time;
       let top = still;
@@ -131,12 +156,12 @@ class MapArt {
         size=distance(this.pixels,this.resetDistance ? 0 : prior?.texture||0,[density,middle?.density || density*2]);
         texture=Math.min(size,this.detail,this.canRise ? 2 : prior?.texture||0);
         this.texture=Math.max(this.texture,texture);
-        if (texture<size) this.needDetail=true;
         for (let t=1;t<=texture;t++) {
           const higher = this.cache.get(slot(id,angle,t,entry.step).key);
           if (higher) top = higher;
         }
         top.last = this.time;
+        if (texture<size) this.needDetail=true;
         this.tier = Math.max(this.tier,top.tier);
       }
       const animation=Math.min(this.animation,this.canRise ? 4 : prior?.animation||0);
@@ -217,11 +242,15 @@ class MapArt {
   }
   missing(req) { return !this.cache.has(req.key) && !this.failed.has(req.key); }
   plan(views) {
-    // First populate the *whole* viewport with default stills. A failed
-    // manifest is a terminal vector fallback, never a barrier to other IDs.
+    // Only zero-direction requests may use the launcher's six-ID batch.
+    // Visible track and belt shapes are also mandatory for first paint.
     this.ready = false;
     const batch=new Map();
     for (const v of views) if (this.missing(v.base)) {
+      if (v.base.dir) {
+        if (!batch.size) return v.base;
+        break;
+      }
       if (this.blobs.has(v.base.key)) return v.base;
       batch.set(v.base.id,v.base);
       if (batch.size===6) break;
@@ -248,13 +277,23 @@ class MapArt {
       this.due = Math.min(this.due, Math.max(this.panUntil,this.blocked)-this.time+1);
       return;
     }
-    if (!this.canRise) return;
+    // Approval is per visible pose and tier, not per HTTP round trip.
+    // Finish the approved stills even when a quiet map stops sampling.
+    // Sustained slow frames still block the queue above.
     for (let t=1;t<=this.texture;t++) for (const {top:p,entry,texture} of views) {
       if (!p || t>texture || p.dir!==entry.dir || p.step!==entry.step || p.tier>=t) continue;
       if (p.bytes*4**(t-p.tier)>room) continue;
       const next = slot(p.id,p.dir,t,p.step);
       if (this.missing(next)) return next;
     }
+    // An animated belt or machine still draws its tiny fallback until
+    // a second frame at the approved size is ready. Complete that pair
+    // without requiring another FPS qualification for the same texture.
+    for (const {top:p,moving} of views) if (moving && p.tier && p.bytes<=room) {
+      const pair=slot(p.id,p.dir,p.tier,Math.floor(p.count/2));
+      if (this.missing(pair)) return pair;
+    }
+    if (!this.canRise) return;
     for (let level=0;level<=this.animation;level++) for (const {top:p,moving,animation,hatch} of views) {
       if (animation<level) continue;
       if (hatch && level<=3) {
@@ -296,7 +335,13 @@ class MapArt {
       const recent = this.history.filter(x=>x.at>=started-390 && x.at>this.lastChange);
       const active=this.history.filter(x=>x.loaded && x.at>=started-600);
       const average=active.reduce((sum,s)=>sum+s.ms,0)/active.length;
-      if (elapsed>34 || average>1000/60+.02) this.headroom=0;
+      // A single missed refresh on a 60 Hz desktop used to invalidate the
+      // whole window. Keep real FPS for diagnostics and downshifts, but
+      // tolerate isolated missed vsyncs when qualifying the next tier.
+      const regular=active.filter(s=>s.ms<25);
+      const stable=regular.length>=active.length*.9 &&
+        regular.reduce((sum,s)=>sum+s.ms,0)<=regular.length*(1000/60+.02);
+      if (elapsed>34 || !stable) this.headroom=0;
       // Very slow devices may produce fewer than five paints in 600 ms.
       if (active.length>=3 || (active.length>=2 && average>=200)) {
         this.renderFps=1000/average;
@@ -318,11 +363,11 @@ class MapArt {
         return;
       }
       // 0.02 ms accommodates timestamp rounding and nominal 59.94 Hz panels.
-      if (!loaded || !this.ready || this.blocked>started || active.length<9 || started-active[0].at<380 ||
-          average>1000/60+.02 || active.some(s=>s.ms>34)) return;
+      if (!loaded || !this.ready || this.blocked>started || active.length<9 || started-active[0].at<250 ||
+          !stable || active.some(s=>s.ms>34)) return;
       const resumed=this.headroom<=started;
       this.headroom=started+700;
-      if (started-this.lastChange<440) {if (resumed) map.invalidate();return;}
+      if (started-this.lastChange<300) {if (resumed) map.invalidate();return;}
       if (this.detail<2 || this.speed<4) {
         this.speed=Math.min(4,this.speed+1);
         this.detail=Math.min(2,this.detail+1);
@@ -341,6 +386,7 @@ class MapArt {
     for (const item of this.cache.values()) if (item.last===this.time) this.bytesInUse+=item.bytes;
     const next=this.plan(views);
     if (this.job && this.job.key!==next?.key && !this.job.decoding &&
+        !views.some(v=>v.base.key===this.job.key || v.entry.key===this.job.key) &&
         (!this.job.ids || !views.some(v=>this.job.ids.includes(v.base.id)))) {
       clearTimeout(this.job.timer);
       this.job=null;
@@ -351,9 +397,10 @@ class MapArt {
     if (this.panUntil>this.time || this.fps || this.job || qualify) this.measure(map,stamp || this.time);
     // A visible, active animation can request a short qualification burst.
     // A purely static map waits for a real paint (input or arriving art).
-    if (!qualify) this.qualification=0;
+    if (!qualify || next || this.job) this.qualification=0;
     else if (!this.qualification) this.qualification=this.time;
-    if (qualify && this.time>=this.blocked && this.time-this.qualification<3500) this.due=Math.min(this.due,16);
+    if (qualify && this.time>=this.blocked && (!this.qualification || this.time-this.qualification<3500))
+      this.due=Math.min(this.due,16);
     clearTimeout(this.timer);
     if (Number.isFinite(this.due))
       this.timer=setTimeout(()=>{ if (map.active) map.invalidate(); },Math.max(1,this.due-9));
@@ -380,7 +427,7 @@ class MapArt {
     if (!req || page!==req.page || req.decoding) return;
     clearTimeout(req.timer);
     if (retry && req.attempts<42) {
-      req.timer=setTimeout(()=>this.ask(req),Math.min(120,8*req.attempts));
+      req.timer=setTimeout(()=>this.ask(req),Math.min(100,req.attempts<=3 ? 3*req.attempts : 7*req.attempts));
       return;
     }
     if (req.ids && Array.isArray(more)) {

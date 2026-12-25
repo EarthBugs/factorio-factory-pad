@@ -1030,6 +1030,7 @@ export class Trains {
       px = map.camera.px;
     if (!map.near) {
       for (const t of map.traffic || []) {
+        if (t.original) continue;
         const a = map.pixel(t.x, t.y);
         g.save();
         g.translate(a.x, a.y);

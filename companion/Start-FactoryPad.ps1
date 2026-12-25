@@ -1,6 +1,6 @@
 #Requires -Version 5.1
 <#
-FactoryPad @VERSION@ | 掌上工厂 | MITNC-1.0
+FactoryPad @VERSION@ | 掌上工厂 | MITNC-1.1
 https://github.com/EarthBugs/factorio-factory-pad
 Open Setup-FactoryPad.cmd on Windows. This file contains the host and browser.
 The wizard can copy the bundled mod after confirmation. Streaming is opt-in.

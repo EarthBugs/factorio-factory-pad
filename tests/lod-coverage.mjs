@@ -55,6 +55,19 @@ try {
       }
     }
     const extra=[];
+    for(const id of ["cargo-landing-pad","space-platform-hub"]) {
+      if(!names.includes(id) && id!=="cargo-landing-pad")continue;
+      for(const tier of [0,1,2]){
+        const [p]=await ask([id],tier);
+        if(!p || p.icon){extra.push([id,tier]);continue}
+        const img=await createImageBitmap(new Blob([Uint8Array.from(atob(p.webp||p.png),ch=>ch.charCodeAt(0))]));
+        ctx.clearRect(0,0,80,80);
+        ctx.drawImage(img,0,0,80,80);
+        img.close();
+        const solid=ctx.getImageData(16,16,48,48).data.filter((v,j)=>j%4===3 && v>128).length;
+        if(solid<48*48*.7)extra.push([id,tier,solid]);
+      }
+    }
     for (const [id,dir,step] of [["inserter",1,0],["inserter",2,0],["inserter",3,0],["electromagnetic-plant",0,100],
       ["superheat-gas-boiler",4,0],["curved-rail-a",2,0],["transport-belt",6,8],["locomotive",8,0]]) {
       if(!names.includes(id)&&id!=="curved-rail-a")continue;
