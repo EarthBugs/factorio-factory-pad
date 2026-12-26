@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.6
+Date: 2026-12-27
+  Changes:
+    - Open the blueprint library from Blueprints or press B in simple mode to browse personal and game blueprints, including nested books.
+    - Move Remove into the Blueprints drawer. Deconstruction still requires confirmation.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.5
 Date: 2026-12-26
   Bugfixes:

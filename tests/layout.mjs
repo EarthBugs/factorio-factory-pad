@@ -146,12 +146,12 @@ try {
     const bounds = await page.evaluate(() =>
       [...document.querySelectorAll("#tools button")].map((el) => el.getBoundingClientRect().toJSON())
     );
-    assert.equal(bounds.length, 5);
+    assert.equal(bounds.length, 4);
     await page.tap('[data-do="clipboard"]');
     await delay(225);
     const tray = await page.locator("#clipboard").boundingBox();
     assert(tray.x >= 0 && tray.y >= 0 && tray.x + tray.width <= width + 0.5);
-    assert.equal(await page.locator("#clipboard button:visible").count(), 3);
+    assert.equal(await page.locator("#clipboard button:visible").count(), 4);
     await page.tap('#blueprints [data-do="close"]');
     assert(
       bounds.every(
@@ -180,7 +180,8 @@ try {
     assert.equal(await page.locator("#items button").count(), 1);
     await page.tap('[data-item="steel-chest"]');
     await page.waitForFunction(() => document.querySelector("#tool").textContent === "钢箱");
-    await page.tap('[data-do="remove"]');
+    await page.tap('[data-do="clipboard"]');
+    await page.tap('#clipboard [data-do="remove"]');
     await page.waitForSelector(".removing");
     await page.tap('[data-do="clear"]');
     await page.waitForSelector(".removing", { state: "hidden" });
@@ -236,7 +237,10 @@ try {
   assert(await page.locator("#lens").isHidden());
   await finger("touchEnd");
   console.log("PASS magnifier opt-out");
+  await page.getByRole("button", { name: "Blueprints", exact: true }).tap();
   await page.getByRole("button", { name: "Remove", exact: true }).waitFor();
+  await page.tap('#blueprints [data-do="close"]');
+  await page.waitForSelector("#machineDrawer", { state: "hidden" });
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await delay(100);
   assert(events.some((x) => x.type === "release"));

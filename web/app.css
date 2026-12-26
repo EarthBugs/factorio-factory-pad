@@ -551,7 +551,7 @@ header button.on {
   background: #397e9e;
   color: #fff;
 }
-#tools button[data-do="remove"] {
+#clipboard button[data-do="remove"] {
   color: white;
   background: #b51c14;
 }
@@ -561,7 +561,8 @@ header button.on {
   color: #221b12;
   box-shadow: var(--recess);
 }
-#tools [data-do="remove"].selected {
+#clipboard [data-do="remove"].selected,
+#player.removing #tools [data-do="clipboard"] {
   background: #dd2119;
   color: white;
   outline: 2px dashed #fff5f2;
@@ -967,9 +968,9 @@ dd {
   }
 }
 
-/* Five stable thumb positions. Tools that depend on the cursor sit above them. */
+/* Tools that depend on the cursor sit above the four permanent actions. */
 #tools {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
 }
 #tools [data-do="build"] {
@@ -1001,14 +1002,16 @@ dd {
 }
 #clipboard {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
+}
+#machineDrawer:not(.side) #clipboard [data-do="library"] {
+  grid-column: span 2;
 }
 #blueprints #clipboard button {
   min-width: 0;
   padding-inline: 2px;
-  height: 56px;
+  height: 50px;
   font-size: clamp(12px, 3.2vw, 14px);
   line-height: 1.05;
 }
@@ -1018,8 +1021,8 @@ dd {
   max-height: 100%;
 }
 .side #blueprints #clipboard button {
-  height: clamp(38px, 15dvh, 55px);
-  min-height: 38px;
+  height: clamp(36px, calc((100dvh - 56px) / 7), 55px);
+  min-height: 36px;
   flex-direction: row;
   justify-content: flex-start;
   padding-inline: 10px;
@@ -1040,6 +1043,7 @@ dd {
   background: #98c886;
 }
 #clipboard [data-do="plans"],
+#clipboard [data-do="library"],
 #draftSave {
   background: #98bbe3;
 }
@@ -1050,6 +1054,27 @@ dd {
 }
 #plans .heading {
   margin-bottom: 0;
+}
+#planShelves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+#planShelves [aria-pressed="true"] {
+  background: var(--gold);
+  color: #241b12;
+  box-shadow: var(--recess);
+}
+#planSearch {
+  display: flex;
+  min-width: 0;
+  width: min(57%, 240px);
+}
+#planSearch input {
+  font-size: 16px;
+  min-width: 0;
+  flex: 1;
+  padding-inline: 6px;
 }
 #planPath,
 #planPages,
@@ -3091,7 +3116,7 @@ dd {
     padding: max(6px, env(safe-area-inset-top)) 4px max(6px, env(safe-area-inset-bottom));
     gap: 4px;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(5, minmax(42px, 1fr));
+    grid-template-rows: repeat(4, minmax(42px, 1fr));
     align-content: center;
     max-height: 485px;
     align-self: center;

@@ -28,7 +28,7 @@ local function item_at(inv,entry)
 end
 
 local function resolve(p,token)
-  if not current or current.token~=token or current.player~=p.index or
+  if not current or current.shelf or current.token~=token or current.player~=p.index or
       current.force~=p.force_index or current.surface~=p.surface_index then return end
   local inv=backpack(p)
   if not inv or not current.root.valid or current.root~=inv then return end
@@ -45,12 +45,28 @@ local function name(s)
   if s.label and #s.label>0 and #s.label<=240 then return s.label end
 end
 
-local function describe(s,slot)
-  local row={slot=slot,book=s.is_blueprint_book,label=name(s),icons={}}
-  if row.book then
-    local book=s.get_inventory(defines.inventory.item_main)
-    row.count=book and #book or 0
-    local active=Catalog.selected_plan(nil,nil,s)
+local function describe(s,slot,p)
+  -- A library record has no inventory or item_number. Keep its original in
+  -- Factorio and only copy the selected page when the player chooses Use.
+  local bookType
+  if p then bookType=s.type=="blueprint-book" else bookType=s.is_blueprint_book end
+  local row={slot=slot,book=bookType,label=name(s),icons={}}
+  if p and not row.book and s.type~="blueprint" then
+    row.planner=s.type
+  elseif p and s.is_preview and not row.book then
+    row.pending=true
+  elseif row.book then
+    local active
+    if p then
+      row.count=0
+      for _ in pairs(s.contents) do row.count=row.count+1 end
+      active=Catalog.selected_plan(p,s)
+      if active and active.is_preview then active=nil end
+    else
+      local book=s.get_inventory(defines.inventory.item_main)
+      row.count=book and #book or 0
+      active=Catalog.selected_plan(nil,nil,s)
+    end
     row.usable=active and active.is_blueprint_setup() or false
     if row.usable then row.active=name(active) end
   else
@@ -58,7 +74,9 @@ local function describe(s,slot)
     row.count=s.get_blueprint_entity_count()
     if row.usable and row.count==0 then row.tiles=#(s.get_blueprint_tiles() or {}) end
   end
-  for _,icon in pairs(s.preview_icons or {}) do
+  local icons=s.preview_icons
+  if p and not row.book and row.usable and not next(icons or {}) then icons=s.default_icons end
+  for _,icon in pairs(icons or {}) do
     if icon.signal and icon.signal.name and #row.icons<4 then
       row.icons[#row.icons+1]={id=icon.signal.name,kind=icon.signal.type or "item"}
     end
@@ -66,7 +84,7 @@ local function describe(s,slot)
   return row
 end
 
-local function page(inv,n)
+local function page(inv,n,p)
   local first=n*page_size+1
   local entries=current.entries
   if n<0 or n%1~=0 or (n>0 and first>#entries) then return {error="invalid"} end
@@ -75,9 +93,15 @@ local function page(inv,n)
   if folder then result.folder=folder.label;result.slot=folder.slot end
   for i=first,math.min(#entries,first+page_size-1) do
     local entry=entries[i]
-    local s=item_at(inv,entry)
+    local s
+    if p then
+      s=inv[entry.slot]
+      if not s or not s.valid or s.record_id~=entry.record then return {error="changed"} end
+    else
+      s=item_at(inv,entry)
+    end
     if not s then return {error="changed"} end
-    result.rows[#result.rows+1]=describe(s,entry.slot)
+    result.rows[#result.rows+1]=describe(s,entry.slot,p)
   end
   return result
 end
@@ -124,6 +148,70 @@ local function create_book(p,inv,label)
   return list(p,inv,current.path)
 end
 
+-- Keep the two shelves separate from writable backpack destinations.
+-- Re-resolve the whole path: a record can move while a drawer is open.
+local function records(p,shelf,books)
+  local items
+  if shelf=="personal" then items=p.blueprints else items=game.blueprints end
+  for _,entry in ipairs(books) do
+    local r=items[entry.slot]
+    if not r or not r.valid or r.record_id~=entry.record or r.type~="blueprint-book" then return end
+    items=r.contents
+  end
+  return items
+end
+
+local function library(p,shelf,path,items,query)
+  serial=serial%2147483646+1
+  current={token=serial,player=p.index,force=p.force_index,surface=p.surface_index,
+    shelf=shelf,path=path,entries={},slots={}}
+  for slot,r in pairs(items) do
+    if r.valid then
+      local label=name(r)
+      if not query or (label or ""):lower():find(query,1,true) then
+        local entry={slot=slot,record=r.record_id,label=label}
+        current.entries[#current.entries+1]=entry
+        current.slots[slot]=entry
+      end
+    end
+  end
+  table.sort(current.entries,function(a,b) return a.slot<b.slot end)
+  return page(items,0,p)
+end
+
+local function browse(p,cmd)
+  local c=current
+  if cmd.token~=c.token or c.player~=p.index or c.surface~=p.surface_index or c.force~=p.force_index then
+    return {error="changed"}
+  end
+  local items=records(p,c.shelf,c.path)
+  if not items then return {error="changed"} end
+  if cmd.mode=="list" and type(cmd.page)=="number" then return page(items,cmd.page,p) end
+  if cmd.mode=="search" and type(cmd.id)=="string" and #cmd.id<=192 then
+    return library(p,c.shelf,c.path,items,cmd.id:lower())
+  end
+  if cmd.mode=="up" and #c.path>0 then
+    table.remove(c.path)
+    return library(p,c.shelf,c.path,records(p,c.shelf,c.path))
+  end
+  local entry=c.slots[cmd.slot]
+  local r=entry and items[entry.slot]
+  if not r or not r.valid or r.record_id~=entry.record then return {error="changed"} end
+  if cmd.mode=="open" and r.type=="blueprint-book" then
+    c.path[#c.path+1]=entry
+    return library(p,c.shelf,c.path,r.contents)
+  end
+  if cmd.mode=="use" then
+    local plan=Catalog.selected_plan(p,r)
+    if not plan or plan.is_preview or not plan.is_blueprint_setup() then return {error="empty-plan"} end
+    local err=Catalog.use_plan(p,plan,true)
+    if err then return {error=err} end
+    Plans.reset()
+    return {used=true}
+  end
+  return {error="invalid"}
+end
+
 function Plans.request(p,cmd)
   if p.opened or not cmd.world or cmd.surface~=p.surface.name then return {error="changed"} end
   if cmd.mode=="root" then
@@ -131,6 +219,10 @@ function Plans.request(p,cmd)
     if not inv then return {error="backpack"} end
     return list(p,inv,{})
   end
+  if cmd.mode=="personal" or cmd.mode=="shared" then
+    return library(p,cmd.mode,{},records(p,cmd.mode,{}))
+  end
+  if current and current.shelf then return browse(p,cmd) end
   local inv=resolve(p,cmd.token)
   if not inv then return {error="changed"} end
   if cmd.mode=="list" and type(cmd.page)=="number" then return page(inv,cmd.page) end

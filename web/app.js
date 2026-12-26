@@ -126,6 +126,7 @@ const icons = {
   copy: "M8 8h12v13H8z M5 16H3V3h12v2",
   upgrade: "M4 12l8-8 8 8M4 20l8-8 8 8",
   plans: "M5 3h15v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 3v18M11 8h6M11 12h4",
+  library: "M3 4h5v16H3zM8 4h5v16H8zM14 5l4-1 4 15-4 1zM3 8h10M3 16h10",
   cut: "M9 6a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm0 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM8 8l13 12M8 16 21 4",
   paste: "M8 5H4v16h16V5h-4M8 3h8v4H8zM8 12h8M8 16h6",
   remove: "M4 6h16M9 3h6m3 3-1 15H7L6 6m4 4v7m4-7v7",
@@ -156,9 +157,10 @@ const toolbar = [
   ["copy", "复制"],
   ["cut", "剪切"],
   ["paste", "粘贴"],
+  ["remove", "拆除"],
   ["upgrade", "升级工具"],
   ["plans", "背包蓝图"],
-  ["remove", "拆除"],
+  ["library", "蓝图库"],
   ["undo", "撤销"],
   ["redo", "重做"],
   ["clear", "取消"],
@@ -171,7 +173,7 @@ for (const [id, name] of toolbar) {
   b.append(icon(id === "clear" ? "x" : id === "clipboard" ? "grid" : id), caption);
   const slot = ["rotate", "clear"].includes(id)
     ? "#context"
-    : ["copy", "cut", "paste", "upgrade", "plans"].includes(id)
+    : ["copy", "cut", "paste", "remove", "upgrade", "plans", "library"].includes(id)
       ? "#clipboard"
       : "#tools";
   $(slot).append(b);
@@ -914,7 +916,7 @@ function reflect(poll = false) {
     "cut-paste-tool": touchOnly() ? "剪切 · 长按框选" : "剪切 · 右键框选",
     "upgrade-planner": touchOnly() ? "升级 · 长按框选" : "升级 · 右键框选",
     blueprint: dataView() ? (touchOnly() ? "长按移动蓝图" : "右键拖动蓝图") : "粘贴 · 轻点放置",
-    "deconstruction-planner": "请先点拆除",
+    "deconstruction-planner": "请先点「蓝图 → 拆除」",
     "red-wire": "红线",
     "green-wire": "绿线",
     "copper-wire": "铜线",
@@ -934,10 +936,10 @@ function reflect(poll = false) {
       : title;
   for (const button of $$("#tools button,#context button,#clipboard button")) {
     const id = button.dataset.do;
-    if (id === "plans" || id === "upgrade") button.hidden = !dataView();
+    if (id === "plans" || id === "upgrade" || id === "library") button.hidden = !dataView();
     button.disabled = !ok || needsMap || blocked;
     const selected =
-      (armed && id === "remove") ||
+      (armed && (id === "remove" || id === "clipboard")) ||
       (id === "clipboard" &&
         ["blueprint", "copy-paste-tool", "cut-paste-tool", "upgrade-planner"].includes(held)) ||
       (id === "copy" && held === "copy-paste-tool") ||
@@ -1393,7 +1395,7 @@ function connect() {
         void gotCatalog(m);
         break;
       case "notice":
-        notice(m.text);
+        notice(m.text === "要拆除，请先点下方的「拆除」" ? "请先点「蓝图 → 拆除」" : m.text);
         break;
     }
   };
@@ -1471,6 +1473,7 @@ async function action(id) {
       "remove",
       "upgrade",
       "plans",
+      "library",
       "redWire",
       "greenWire",
       "copperWire",
@@ -1516,13 +1519,16 @@ async function action(id) {
       if (id === "paste" || id === "undo" || id === "redo") review.item = null;
     }
   }
-  if (id !== "clipboard" && id !== "close" && id !== "plans" && modal === "blueprints") modalOpen("");
+  if (!["clipboard", "close", "plans", "library"].includes(id) && modal === "blueprints") modalOpen("");
   if (id === "resume" && dataView() && game?.gui) id = "escape";
   if (id === "clear" || (id === "remove" && armed)) {
     clearTimeout(notices);
     $("#toast").hidden = true;
   }
   switch (id) {
+    case "library":
+      if (dataView() && map.active) plans.open(null, "personal");
+      return;
     case "plans":
       if (dataView()) plans.open();
       return;
@@ -1862,6 +1868,17 @@ screen.addEventListener(
 );
 window.addEventListener("keydown", (e) => {
   if (!paired || e.metaKey || document.hidden) return;
+  if (dataView() && e.code === "KeyB" && !e.repeat && !e.ctrlKey && !e.altKey && !e.shiftKey &&
+      !e.target.matches?.("input,textarea,select,[contenteditable=true]")) {
+    if (modal === "plans" && plans.shelf) {
+      e.preventDefault();
+      modalOpen("");
+    } else if ((!modal || modal === "blueprints") && !$('[data-do="library"]').disabled) {
+      e.preventDefault();
+      action("library");
+    }
+    return;
+  }
   if (dataView() && !modal && !e.ctrlKey && !e.altKey && !e.repeat &&
       !e.target.matches?.("input,textarea,select,[contenteditable=true]")) {
     if (e.code==="KeyR" && (guides.pr || review.mode==="blueprint")) { e.preventDefault(); action("rotate");return; }

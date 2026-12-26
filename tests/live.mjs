@@ -369,7 +369,7 @@ try {
     await login(page, app.code);
     await page.waitForSelector("#player");
     await page.waitForSelector("#cover", { state: "hidden" });
-    await tool("请先点拆除");
+    await tool("请先点「蓝图 → 拆除」");
     await clickAt(sample.x, sample.y);
     await waitGame(
       (s) => !s.stack && s.count === belts.count && s.marked === 0,

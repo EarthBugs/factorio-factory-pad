@@ -49,7 +49,7 @@ export async function touchDriver(page) {
     await delay(ms);
   };
   const tool = async (id) => {
-    if (["copy", "cut", "paste", "upgrade", "plans"].includes(id))
+    if (["copy", "cut", "paste", "upgrade", "plans", "remove", "library"].includes(id))
       await tap('#tools [data-do="clipboard"]', 55);
     await tap('[data-do="' + id + '"]:visible');
   };

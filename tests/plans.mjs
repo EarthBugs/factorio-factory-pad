@@ -51,8 +51,8 @@ const toolbar = async (width, height) => {
   });
   await shot(page, "blueprints-" + width);
   assert(layout.visible, JSON.stringify(layout));
-  assert(width > height ? layout.width < 210 : layout.height < 165, JSON.stringify(layout));
-  assert.deepEqual(layout.actions, ["copy", "cut", "paste", "upgrade", "plans"]);
+  assert(width > height ? layout.width < 210 : layout.height < 205, JSON.stringify(layout));
+  assert.deepEqual(layout.actions, ["copy", "cut", "paste", "remove", "upgrade", "plans", "library"]);
   await tap("#blueprints [data-do=close]", 280);
 };
 const named = (label) => page.locator(".planRow").filter({ hasText: label }).first();
@@ -71,7 +71,7 @@ const add = async (label) => {
 };
 const clickTile = (how) => tap('#draftChoices [data-choice="' + how + '"]');
 try {
-  assert(await page.locator("#login .choice").isHidden());
+  assert(await page.locator("#login .choice").isVisible());
   await login(page, app.code);
   await enter();
   for (const [w, h] of [
@@ -81,7 +81,61 @@ try {
     [390, 844],
   ])
     await toolbar(w, h);
-  console.log("PASS compact five-tool drawer, 320/568/844/390 CSS pixels");
+  console.log("PASS compact seven-tool drawer, 320/568/844/390 CSS pixels");
+  assert.equal(await page.locator("#tools button").count(), 4);
+  await tool("library");
+  const loaded = () => page.waitForSelector('#plans[aria-busy="false"] #planSearch:visible');
+  await loaded();
+  assert(await page.locator("#bookAdd").isHidden());
+  assert(await page.locator("#planSave").isHidden());
+  console.log("Personal records", await page.locator(".planRow").count());
+  if (process.env.FP_TEST_LIBRARY) {
+    // An opt-in local copy only. Never print record names or export strings.
+    const snapshot = () => page.locator(".planRow").allTextContents();
+    const original = await snapshot();
+    assert(original.length > 0);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert((await snapshot()).join() === original.join());
+      for (let i = 0; i < 16; i++) {
+        const book = page.locator(".planRow button.planItem:has(b)").first();
+        const leaf = page.locator(".planRow button.planItem:not(:has(b))").first();
+        if (await leaf.count()) {
+          await leaf.tap();
+          break;
+        }
+        assert(await book.count());
+        await book.tap();
+        await delay(260);
+        await loaded();
+      }
+      await page.waitForSelector('#draftBar[data-mode="blueprint"] #draftInfo:enabled');
+      await tap("#draftCancel", 350);
+      await tool("library");
+      await loaded();
+    }
+    console.log("PASS library copy, preview, cancel and re-use");
+  }
+  await tap('[data-shelf="shared"]');
+  await loaded();
+  assert.equal(await page.getAttribute('[data-shelf="shared"]', "aria-pressed"), "true");
+  await page.fill("#planSearch input", "No match 12345");
+  await tap("#planSearch button");
+  await page.waitForSelector("#planList p");
+  assert((await page.innerText("#planList")).includes("没有匹配"));
+  await page.fill("#planSearch input", "");
+  await page.waitForFunction(() => document.querySelector("#planList").innerText.includes("还没有蓝图"));
+  await page.locator("#planSearch input").blur();
+  await page.keyboard.press("b");
+  await page.waitForSelector("#plans", {state:"hidden"});
+  await page.keyboard.press("b");
+  await loaded();
+  assert.equal(await page.getAttribute('[data-shelf="personal"]', "aria-pressed"), "true");
+  await tap("#plans [data-do=close]", 280);
+  console.log("PASS blueprint library, shelves, search, B and read-only controls");
+  await tool("remove");
+  await page.waitForSelector("#player.removing");
+  await tool("clear");
+  await page.waitForSelector("#player.removing", {state:"hidden"});
   await hold(-2.5, -5.5);
   await ready("select", 1);
   assert(await page.locator("#draftApply").isHidden());
@@ -176,7 +230,7 @@ try {
       .then((t) => t.slice(0, 620)),
     errors
   );
-  await shot(page, "plans-error");
+  if (!process.env.FP_TEST_LIBRARY) await shot(page, "plans-error");
   throw e;
 } finally {
   await app.stop();

@@ -20,6 +20,16 @@ export class Plans {
     this.notice = notice;
     this.review = review;
     this.run = 0;
+    this.search = $("planSearch").querySelector("input");
+    $("planSearch").onsubmit = (e) => {
+      e.preventDefault();
+      this.request("search", { id: this.search.value.trim() });
+    };
+    this.search.oninput = () => {
+      if (!this.search.value && this.query) this.request("search", { id: "" });
+    };
+    for (const button of $("planShelves").children)
+      button.onclick = () => this.open(null, button.dataset.shelf);
     $("bookUp").onclick = () => this.request("up");
     $("planPrev").onclick = () => this.request("list", { page: this.folder.page - 1 });
     $("planNext").onclick = () => this.request("list", { page: this.folder.page + 1 });
@@ -41,7 +51,7 @@ export class Plans {
   edit(open) {
     $("bookForm").hidden = !open;
     $("bookName").value = "";
-    $("bookAdd").hidden = open;
+    $("bookAdd").hidden = open || !!this.shelf;
     $("planSave").hidden = open || !this.destination;
   }
   close() {
@@ -49,20 +59,27 @@ export class Plans {
     this.folder = null;
     this.busy = false;
     this.destination = null;
+    this.shelf = null;
+    this.query = "";
   }
   open(token, source) {
     this.close();
     this.destination = token ? { token, source } : null;
+    this.shelf = !token && ["personal", "shared"].includes(source) ? source : null;
+    $("planShelves").hidden = $("planSearch").hidden = !this.shelf;
+    this.search.value = "";
+    for (const button of $("planShelves").children)
+      button.setAttribute("aria-pressed", String(button.dataset.shelf === this.shelf));
     $("plans").querySelector("h2").textContent = token
       ? tr("存为蓝图", "Save blueprint")
-      : tr("背包蓝图", "Backpack");
+      : this.shelf ? tr("蓝图库", "Blueprint library") : tr("背包蓝图", "Backpack");
     $("planName").value = "";
-    $("planPath").querySelector("strong").textContent = tr("背包", "Backpack");
+    $("planPath").querySelector("strong").textContent = this.shelf ? "" : tr("背包", "Backpack");
     $("bookUp").hidden = $("planPages").hidden = true;
     this.edit(false);
     $("planList").textContent = tr("读取中…", "Loading…");
     this.modal("plans");
-    this.request("root");
+    this.request(this.shelf || "root");
   }
   async request(mode, fields = {}) {
     if (this.busy) return;
@@ -100,6 +117,7 @@ export class Plans {
         return;
       }
       this.folder = result;
+      if (mode !== "list") this.query = this.search.value = mode === "search" ? fields.id : "";
       this.edit(false);
       this.render();
     } catch (err) {
@@ -114,8 +132,8 @@ export class Plans {
       if (!folder || err.message === "changed") {
         this.folder = null;
         this.edit(false);
-        const retry = element("button", "", tr("重新读取背包", "Refresh backpack"));
-        retry.onclick = () => this.request("root");
+        const retry = element("button", "", this.shelf ? tr("重新读取蓝图库", "Refresh library") : tr("重新读取背包", "Refresh backpack"));
+        retry.onclick = () => this.request(this.shelf || "root");
         $("planList").replaceChildren(element("p", "", msg), retry);
         $("planPages").hidden = true;
       } else this.notice(msg);
@@ -127,6 +145,7 @@ export class Plans {
     }
   }
   lock(busy) {
+    $("planShelves").inert = busy;
     for (const id of ["planPath", "planList", "planPages", "bookForm", "planSave"]) {
       $(id).inert = busy || (!this.folder && id !== "planList");
     }
@@ -136,7 +155,8 @@ export class Plans {
     const f = this.folder;
     const list = $("planList");
     $("bookUp").hidden = !f.depth;
-    const label = f.depth ? f.folder || tr("蓝图簿 ", "Book ") + f.slot : tr("背包", "Backpack");
+    const label = f.depth ? f.folder || tr("蓝图簿 ", "Book ") + f.slot :
+      this.shelf ? tr(f.total + " 项", f.total + " entries") : tr("背包", "Backpack");
     $("planPath").querySelector("strong").textContent = f.depth > 1 ? "… / " + label : label;
     $("planPages").hidden = f.page === 0 && f.last;
     $("planPrev").disabled = f.page === 0;
@@ -148,11 +168,16 @@ export class Plans {
       const { book, slot, usable } = row;
       const line = element("div", "planRow");
       line.dataset.slot = slot;
-      const name = row.label || (book ? tr("蓝图簿 ", "Book ") : tr("蓝图 ", "Blueprint ")) + slot;
+      const planner = row.planner === "upgrade-planner"
+        ? tr("升级工具", "Upgrade planner")
+        : tr("拆除工具", "Deconstruction planner");
+      const name = row.label || (row.planner ? planner : (book ? tr("蓝图簿 ", "Book ") : tr("蓝图 ", "Blueprint ")) + slot);
       const body = element("div", "planText");
       body.append(element("strong", "", name));
-      const count = book
-        ? tr(row.count + " 个槽位", row.count + " slots") + (row.active ? " · " + row.active : "")
+      const count = row.pending ? tr("尚未同步，请稍后重新打开", "Not synced yet. Reopen later.")
+        : row.planner ? tr("请在游戏内使用此工具", "Use this planner in-game")
+        : book
+        ? (this.shelf ? tr(row.count + " 项", row.count + " entries") : tr(row.count + " 个槽位", row.count + " slots")) + (row.active ? " · " + row.active : "")
         : !usable
           ? tr("空白蓝图", "Blank blueprint")
           : row.tiles
@@ -163,7 +188,7 @@ export class Plans {
       for (const icon of Object.values(row.icons || {})) icons.append(art(icon.id, icon.kind));
       const canOpen = book || (!this.destination && usable);
       const item = element(canOpen ? "button" : "div", "planItem");
-      item.append(art(book ? "blueprint-book" : "blueprint", "item"), body);
+      item.append(art(row.planner || (book ? "blueprint-book" : "blueprint"), "item"), body);
       if (icons.childElementCount) item.append(icons);
       if (book) item.append(element("b", "", "›"));
       const use = () => {
@@ -184,7 +209,9 @@ export class Plans {
         element(
           "p",
           "",
-          this.destination
+          this.shelf
+            ? this.query ? tr("没有匹配的名称", "No matching names") : tr("这里还没有蓝图。可在游戏里按 B 整理蓝图库。", "No blueprints here. Press B in Factorio to manage the library.")
+            : this.destination
             ? tr("这里没有蓝图。可以直接保存，也可以再建一本蓝图簿。", "Save here or create a book first.")
             : tr(
                 "这里没有蓝图。选中地图上的物体，点「复制」再点「存为蓝图」。",

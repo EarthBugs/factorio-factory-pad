@@ -194,9 +194,17 @@
               <h2>背包蓝图</h2>
               <button data-do="close" aria-label="关闭"><i data-icon="x"></i></button>
             </div>
+            <div id="planShelves" hidden>
+              <button data-shelf="personal">自己的蓝图</button>
+              <button data-shelf="shared">公共蓝图</button>
+            </div>
             <div id="planPath">
               <button id="bookUp" aria-label="上一级">↑</button>
               <strong></strong>
+              <form id="planSearch" hidden>
+                <input type="search" maxlength="48" autocomplete="off" placeholder="搜索当前层" aria-label="搜索当前层" />
+                <button type="submit" aria-label="搜索"><i data-icon="search"></i></button>
+              </form>
               <button id="bookAdd">新建蓝图簿</button>
             </div>
             <form id="bookForm" class="planInput" hidden>
@@ -310,7 +318,7 @@
                 <dt>蓝图</dt>
                 <dd>长按预览可移动，点确认才粘贴。复制选区可存到背包或蓝图簿，再从「背包蓝图」取用。</dd>
                 <dt>拆除</dt>
-                <dd>先点拆除，再轻点或长按框选。看完详情，确认后才拆除。</dd>
+                <dd>点「蓝图 → 拆除」，再轻点或长按框选。看完详情，确认后才拆除。</dd>
                 <dt>机器</dt>
                 <dd>空手点机器，再点另一台直接切换。点料槽查看物流库存和供应情况。</dd>
                 <dt>物品分类</dt>
