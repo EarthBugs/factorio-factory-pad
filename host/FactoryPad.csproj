@@ -6,7 +6,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.3.4</Version>
+    <Version>0.3.5</Version>
     <Product>掌上工厂 · FactoryPad</Product>
     <Authors>EarthBugs</Authors>
     <ApplicationIcon>FactoryPad.ico</ApplicationIcon>

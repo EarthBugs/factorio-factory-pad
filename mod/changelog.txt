@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.5
+Date: 2026-12-26
+  Bugfixes:
+    - Face underground and linked belt exits toward their matching entrances without reversing the moving belt.
+    - Load rectangular buildings in their actual direction on first paint, including ghosts and blueprint previews.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.4
 Date: 2026-12-25
   Features:

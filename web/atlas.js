@@ -195,10 +195,12 @@ export function object(g, pr, dir, flags, clock, meta, icon = false, railPass=nu
     H = Math.max(10, (aspect ? w : h) * 32);
   const original = !icon && pr[4]?.still;
   const direction = original ? artDirection(kind,dir,meta) : 0;
-  let pose = original && entityPose(id,dir,flags,kind,meta,g,w*h,direction);
+  const rolling = kind==="locomotive" || kind.endsWith("-wagon");
+  // Rolling stock can rotate its last decoded pose. Buildings cannot:
+  // borrowing a north-facing image would spill onto neighbouring tiles.
+  let pose = original && entityPose(id,dir,flags,kind,meta,g,w*h,direction,w!==h && !rolling);
   const steel=original && layeredRail.test(kind) && entityPose(id,dir,flags,kind,meta,g,w*h,direction|1);
   if (pose && layeredRail.test(kind) && !steel) pose=null;
-  const rolling = kind==="locomotive" || kind.endsWith("-wagon");
   const cover = original && (kind==="splitter" || kind==="underground-belt" || kind==="linked-belt");
   const bed = cover && entityPose(id,(dir&12)+2,flags,"belt-bed",meta,g,w*h);
   if (
@@ -1466,7 +1468,7 @@ export class MapView {
       for (const [pr, x, y, dir, flags, meta, layer] of all) {
         if (layer >= 0) break;
         if (layer !== -1 || pr[1] === "transport-belt" || flags & 1) continue;
-        const lid=pr[4]?.still && entityPose(pr[0],dir,flags,pr[1],meta);
+        const lid=pr[4]?.still && entityPose(pr[0],dir,flags,pr[1],meta,undefined,pr[2]*pr[3],undefined,pr[2]!==pr[3]);
         g.save();
         g.translate(x, y);
         g.scale(px / 32, px / 32);

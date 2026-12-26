@@ -25,7 +25,11 @@ export function artDirection(kind, dir, meta) {
   if (kind==="cliff") return cliffs[meta?.cliff?.replaceAll("-","_")] ?? 0;
   if (kind==="tree" || kind==="plant") return meta?.tree ?? 0;
   if (kind === "pipe") return meta?.mask || 0;
-  if (kind === "underground-belt" || kind === "linked-belt" || kind.startsWith("loader")) return d*4 + (meta?.out ? 1 : 0);
+  // Output hoods are indexed by the buried side, opposite belt travel.
+  // Keep the bed and cargo in the original travel direction.
+  if (kind === "underground-belt" || kind === "linked-belt")
+    return meta?.out ? ((d + 2) % 4) * 4 + 1 : d * 4;
+  if (kind.startsWith("loader")) return d*4 + (meta?.out ? 1 : 0);
   if (meta?.angle != null && (kind === "locomotive" || kind.endsWith("-wagon") || kind.endsWith("-robot")))
     return Math.round(meta.angle * 16) & 15;
   return dir & 15;
@@ -115,10 +119,10 @@ class MapArt {
     this.animation = Math.min(this.rate,this.speed);
   }
   // During drawing even hundreds of copies of a machine share one choice.
-  pose(id, dir=0, flags=0, kind="", meta, g, area=1, direction=artDirection(kind,dir,meta)) {
+  pose(id, dir=0, flags=0, kind="", meta, g, area=1, direction=artDirection(kind,dir,meta), rectangular=false) {
     if (!this.send || !id) return;
     const v = direction & 15;
-    const exact = immediate.test(kind);
+    const exact = rectangular || immediate.test(kind);
     const signal=kind==="rail-signal" || kind==="rail-chain-signal";
     const state=signal ? (kind==="rail-signal" ? {yellow:1,red:2} : {yellow:1,green:2,blue:3})[meta?.signal]||0 : 0;
     const moving = this.map?.near && !signal && !meta?.preview && kind!=="roboport" && kind!=="logistic-container" && !(flags & (1|8|16)) &&

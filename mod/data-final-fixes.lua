@@ -28,6 +28,7 @@ local function capture(pr,variant)
   local tread=kind=="transport-belt" or (variant%4==2 and (kind=="splitter" or kind=="underground-belt" or kind=="linked-belt"))
   local cardinal=math.floor(variant/4)
   local dir=dirs[cardinal+1]
+  local opposite=dirs[(cardinal+2)%4+1]
   local function layer(v,depth,sheet,shift)
     if type(v)~="table" or depth>10 or #rows>=16 or v.draw_as_shadow or v.draw_as_light or v.draw_as_glow or
        (v.blend_mode and v.blend_mode:find("^additive")) then return end
@@ -44,7 +45,9 @@ local function capture(pr,variant)
     local stripe=v.stripes and v.stripes[1]
     local file=v.filename or (v.filenames and v.filenames[1]) or (stripe and stripe.filename)
     if not file then
-      layer(v[dir] or v.north or v.east or v.south or v.west or v[1] or v.structure or v.main or v.rotated or
+      -- Two-direction prototypes often supply just north and east. West
+      -- must use the horizontal artwork even on the first low-res frame.
+      layer(v[dir] or v[opposite] or v.north or v.east or v.south or v.west or v[1] or v.structure or v.main or v.rotated or
         v.sheet or v.animation or v.picture or v.single or v.straight_vertical,depth+1,sheet or v.sheet~=nil,shift)
       return
     end
@@ -103,7 +106,7 @@ local function capture(pr,variant)
   end
   local mobile=kind=="unit" or kind=="spider-unit" or kind=="segmented-unit"
   local set=pr.graphics_set or pr.chargable_graphics or {}
-  set=set[dir.."_graphics_set"] or set
+  set=set[dir.."_graphics_set"] or set[opposite.."_graphics_set"] or set
   if tread then
     local art=pr.belt_animation_set and pr.belt_animation_set.animation_set
     if kind=="splitter" then
@@ -172,7 +175,7 @@ local function capture(pr,variant)
     layer(set.base_visualisation,1)
     for _,part in ipairs(set.animation_list or {}) do layer(part.animation,1) end
     layer(set.animation or set.animations or set.idle_animation or set.structure or pr.animation or pr.animations or
-      pr.vertical_animation or pr.pictures or pr.picture or pr.structure or pr.on_animation or pr.off_animation or
+      (cardinal%2==1 and pr.horizontal_animation) or pr.vertical_animation or pr.pictures or pr.picture or pr.structure or pr.on_animation or pr.off_animation or
       pr.picture_off or pr.picture_set or pr.picture_safe or pr.sprites or pr.sprite or pr.power_on_animation or
       (pr.robot_door and pr.robot_door.animation) or pr.idle,1)
     for _,v in ipairs(set.working_visualisations or {}) do

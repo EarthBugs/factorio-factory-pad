@@ -2,6 +2,41 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {lod,artDirection} from "../web/lod.js";
 
+test("tunnel mouths face each other while treads keep their travel direction", () => {
+  for (const kind of ["underground-belt","linked-belt"]) {
+    for (const dir of [0,4,8,12]) {
+      assert.equal(artDirection(kind,dir,{out:0}),dir);
+      assert.equal(artDirection(kind,dir,{out:1}),(dir^8)+1);
+      assert.equal(artDirection(kind,dir,{out:true,preview:true}),(dir^8)+1);
+      assert.equal(artDirection("belt-bed",dir+2,{out:1}),dir+2);
+    }
+  }
+});
+
+test("rectangular buildings need their own first-frame direction even with north cached", () => {
+  lod.connect(()=>{});
+  const id="steam-engine", map={near:true,camera:{px:60},dpr:1};
+  const north={id,dir:0,tier:0,step:0,count:1,density:16,keys:"000044448888cccc"};
+  lod.cache.set("0:0:0:"+id,north);
+  for (const dir of [4,8,12]) {
+    lod.begin(map);
+    const draw=()=>lod.pose(id,dir,1,"generator",{preview:true},null,15,undefined,true);
+    assert.equal(draw(),undefined);
+    const req=lod.plan([...lod.views.values()]);
+    assert.equal(req.dir,dir);
+    assert.equal(req.tier,0);
+    lod.drawing=false;
+    assert.equal(draw(),undefined);
+    lod.cache.set(req.key,{...north,dir});
+    lod.begin(map);
+    assert.equal(draw().dir,dir);
+  }
+  lod.begin(map);
+  assert.equal(lod.pose(id,4,0,"generator")?.dir,4);
+  lod.cache.clear();
+  lod.stop();
+});
+
 test("eight turns share four belt animations and never borrow the default direction",()=>{
   const id="fast-transport-belt";
   lod.connect(()=>{});
