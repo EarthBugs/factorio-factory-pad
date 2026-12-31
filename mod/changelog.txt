@@ -1,4 +1,9 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.3.7
+Date: 2026-12-31
+  Bugfixes:
+    - Prevent a terminal window from appearing at Windows sign-in. Run Setup-FactoryPad.cmd from the new Windows ZIP to update the sign-in helper. Updating the mod alone leaves the old shortcut in place.
+---------------------------------------------------------------------------------------------------
 Version: 0.3.6
 Date: 2026-12-27
   Changes:

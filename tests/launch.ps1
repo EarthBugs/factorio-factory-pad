@@ -32,7 +32,7 @@ $GamePort=34971
 $Port=34972
 $Address='127.0.0.1'
 $dir=Join-Path (Resolve-Path (Join-Path $PSScriptRoot '..\agent\temp')).Path ('helper test\'+[guid]::NewGuid().ToString())
-$script:targets=[pscustomobject]@{Dir=$dir;Script=(Join-Path $dir 'Start-FactoryPad.ps1');Link=(Join-Path $dir 'FactoryPad.lnk');Codec=(Join-Path $dir 'FactoryPad-webp.dll')}
+$script:targets=[pscustomobject]@{Dir=$dir;Script=(Join-Path $dir 'Start-FactoryPad.ps1');Link=(Join-Path $dir 'FactoryPad.lnk');Codec=(Join-Path $dir 'FactoryPad-webp.dll');SignIn=(Join-Path $dir 'FactoryPad-SignIn.exe')}
 function Get-PadHelperFiles {return $targets}
 function Read-PadKey($Allowed) {
     if ($Allowed -ne 'YN') {throw 'unexpected question'}
@@ -40,7 +40,7 @@ function Read-PadKey($Allowed) {
 }
 function Remove-Item {
     param($LiteralPath,$ErrorAction)
-    if ($LiteralPath -notin @($targets.Link,$targets.Script,$targets.Codec)) {throw 'unexpected removal'}
+    if ($LiteralPath -notin @($targets.Link,$targets.Script,$targets.Codec,$targets.SignIn)) {throw 'unexpected removal'}
     $script:captured+=$LiteralPath
 }
 function Start-Process {
@@ -62,20 +62,45 @@ try {
     if (!(Install-PadHelper)) {throw 'Failed to install'}
     $first=$last
     $loaded=Get-PadHelperState
-    if ($loaded.Paths.Count -ne 3 -or $loaded.Previous.Port -ne 34972 -or $loaded.Previous.GamePort -ne 34971 -or $loaded.Previous.Address -ne $Address) {throw 'Lost settings'}
+    if ($loaded.Paths.Count -ne 4 -or $loaded.Previous.Port -ne 34972 -or $loaded.Previous.GamePort -ne 34971 -or $loaded.Previous.Address -ne $Address) {throw 'Lost settings'}
     if ((Get-FileHash $file).Hash -ne (Get-FileHash $targets.Script).Hash) {throw 'Wrong installed content'}
     Write-Host 'PASS cancelled setup, private install and hidden standby'
     $script:reply='N'
     $null=Uninstall-PadHelper
     if ($captured.Count -or $first.HasExited) {throw 'Uninstalled after cancel'}
+    # Simulate a pre-0.3.7 shortcut with unchanged network settings.
+    $shell=New-Object -ComObject WScript.Shell
+    $legacy=$shell.CreateShortcut($targets.Link)
+    $legacy.TargetPath=Join-Path $PSHOME 'powershell.exe'
+    $legacy.Arguments='-NoProfile -WindowStyle Hidden -File "'+$targets.Script+'" -Standby -Address 127.0.0.1 -Port 34972 -GamePort 34971'
+    $legacy.Save()
+    if ((Get-PadHelperState).Previous.GamePort -ne 34971) {throw 'Legacy shortcut not recognized'}
     $script:reply='Y'
     if (!(Install-PadHelper) -or !$first.HasExited -or $last.HasExited) {throw 'Old helper still running or new one missing'}
     Write-Host 'PASS cancelled uninstall and immediate standby replacement'
+    $login=$shell.CreateShortcut($targets.Link)
+    if ($login.TargetPath -ine $targets.SignIn -or $login.Arguments -ne '127.0.0.1 34972 34971') {throw 'Legacy shortcut not migrated'}
+    Stop-PadHelper (Get-PadHelperState)
+    if (!$last.HasExited) {throw 'Failed to stop immediate helper'}
+    $shell.Run('"'+$targets.Link+'"',0,$false) | Out-Null
+    $guard=$null
+    for ($i=0;$i -lt 80;$i++) {
+        Start-Sleep -Milliseconds 150
+        if ([Threading.Mutex]::TryOpenExisting('Local\FactoryPad-Standby-34971',[ref]$guard)) {break}
+    }
+    if (!$guard) {throw 'Sign-in helper did not reach standby'}
+    $guard.Dispose()
+    $row=@(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object {$_.CommandLine -and $_.CommandLine.EndsWith($legacy.Arguments)})
+    if ($row.Count -ne 1) {throw 'Expected exactly one sign-in child'}
+    $last=Get-Process -Id $row[0].ProcessId -ErrorAction Stop
+    if ($last.MainWindowHandle -ne 0 -or $last.HasExited) {throw 'Expected headless standby'}
+    Write-Host 'PASS legacy shortcut migration and actual sign-in shortcut launch'
     $script:reply='Y'
     $null=Uninstall-PadHelper
-    if (!$last.HasExited -or $captured.Count -ne 3 -or $captured[0] -ne $targets.Link -or $captured[1] -ne $targets.Script -or $captured[2] -ne $targets.Codec) {throw 'Incorrect uninstall targets'}
-    Write-Host 'PASS stopped only the test helper, captured removal of shortcut, codec and script'
+    if (!$last.HasExited -or $captured.Count -ne 4 -or $captured[0] -ne $targets.Link -or $captured[1] -ne $targets.Script -or $captured[2] -ne $targets.Codec -or $captured[3] -ne $targets.SignIn) {throw 'Incorrect uninstall targets'}
+    Write-Host 'PASS stopped only the test helper, captured removal of shortcut, codec, sign-in executable and script'
 } finally {
+    Stop-PadHelper ([pscustomobject]@{Files=$targets})
     foreach ($app in $first,$last) {if ($app -and !$app.HasExited) {$app.Kill();$app.WaitForExit()}}
 }
 # Run the wizard without using the real log, game path or Startup folder.

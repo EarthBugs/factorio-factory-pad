@@ -59,6 +59,8 @@ $archive=[IO.Compression.ZipFile]::OpenRead($bundle.FullName)
 try {
     $expected=@($zipFile,$scriptFile,(Get-Item -LiteralPath (Join-Path $dist 'FactoryPad-webp.dll')),(Get-Item -LiteralPath (Join-Path $root 'README.en.md')),(Get-Item -LiteralPath (Join-Path $root 'LICENSE')),(Get-Item -LiteralPath (Join-Path $root 'README.md')))
     $expected+=Get-Item -LiteralPath (Join-Path $root 'companion\Setup-FactoryPad.cmd')
+    $signIn=Get-Item -LiteralPath (Join-Path $dist 'FactoryPad-SignIn.exe')
+    $expected+=$signIn
     foreach ($name in 'quickbar','selection','blueprint','machine','circuit','logistic','supply','plans','upgrade','slot','deck','modes','tools','buildings','transport','belts','inserter','reach','requester','decider','power','alerts','surfaces','schedule','guide-train-stop','guide-rail-signal','guide-locomotive','guide-roboport','wire-plan','pole-too-far','wire-ghosts') {
         $expected+=Get-Item -LiteralPath (Join-Path $root "preview\$name.png")
     }
@@ -73,6 +75,9 @@ try {
     }
 } finally { $archive.Dispose() }
 $content=Get-Content -LiteralPath $scriptFile.FullName -Raw
+$pe=[IO.File]::ReadAllBytes($signIn.FullName)
+if ([BitConverter]::ToUInt16($pe,([BitConverter]::ToInt32($pe,60)+92)) -ne 2 -or
+    !$content.Contains((Get-FileHash -LiteralPath $signIn.FullName).Hash)) {throw 'Expected verified GUI sign-in launcher'}
 if (!$content.Contains((Get-FileHash -LiteralPath $zipFile.FullName).Hash) -or
     !$content.Contains('LicenseRef-MITNC-1.1') -or !$content.Contains('function Invoke-PadSetup') -or
     $content -match '@LANPROBE@|@MODHASH@') {throw 'Incomplete setup wizard or license'}

@@ -31,7 +31,7 @@ Run Setup each time. Save and exit Factorio if prompted. Setup launches the game
 
 ### Share from the game
 
-Check the network and install location (`%LOCALAPPDATA%\FactoryPad`). Press Y to install or N to choose another network. The helper starts immediately and waits in the background at each sign-in. Start web sharing separately in Factorio.
+Check the network and install location (`%LOCALAPPDATA%\FactoryPad`). Press Y to install or N to choose another network. The helper starts immediately and waits in the background at each sign-in without opening a terminal. Start web sharing separately in Factorio.
 
 - **Steam** Press A. In Library → right-click Factorio → Properties → General → Launch Options, append the following option after a space. Add it only once.
 
@@ -47,9 +47,9 @@ Save and quit if the game is running. Restart as configured above. Check Factory
 
 Normally, update the mod in Factorio, restart when prompted, load your save and click FactoryPad to share again. Refresh your browser. If you see the QR code, keep your current helper.
 
-Only when FactoryPad asks for a helper update, download the suggested Windows ZIP or a newer one. Extract it and run the new Setup-FactoryPad.cmd. Press A to update or repair, then A for the installed mod. For the sign-in helper press B, keep the old network with A and confirm with Y. The helper restarts and disconnects active sessions. Share again and refresh your browser. For temporary use, run the new wizard.
+If a terminal appears at sign-in or FactoryPad requests a helper update, download the latest Windows ZIP. Updating the mod alone leaves the login shortcut unchanged. Extract it and run the new Setup-FactoryPad.cmd. Press A to update or repair, then A for the installed mod. For the sign-in helper press B, keep the old network with A and confirm with Y. The helper restarts and disconnects active sessions. Share again and refresh your browser. For temporary use, run the new wizard.
 
-To uninstall the sign-in helper, run Setup again, press B, review the files and press Y to remove them or N to cancel. Setup stops sharing and removes the installed script, WebP codec and startup shortcut. To stop using FactoryPad completely, disable the mod and remove its Steam option or optional game shortcut.
+To uninstall the sign-in helper, run Setup again, press B, review the files and press Y to remove them or N to cancel. Setup stops sharing and removes the sign-in executable, installed script, WebP codec and startup shortcut. To stop using FactoryPad completely, disable the mod and remove its Steam option or optional game shortcut.
 
 In the temporary window, P toggles pairing, R disconnects and generates a new code, N edits subnet exemptions and B toggles background operation. If scripts are restricted, a compatible `FactoryPad.exe` can share manually. To reduce map traffic, keep `FactoryPad-webp.dll` from the Windows ZIP beside the executable. Without it the host uses PNG. Run one host at a time.
 

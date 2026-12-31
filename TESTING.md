@@ -14,7 +14,7 @@
 
 网页主副本在模组内。构建时 `tools/browser.ps1` 把 web 目录下的 UTF-8 源文按文件名和字节长度拼入 `browser.txt`，把 SHA-256 填进 ZIP 内的 `browser.lua`。脚本与桌面版都用 `host/ModWeb.cs`。打开首页时通过本机 UDP 的 `FPWEB` 向正在运行的游戏询问已加载版本、最低启动器版本和网页校验值。路径只能来自本机，在标准或便携版的 mods 目录读取对应 ZIP。用 `--mod-directory` 的独立场景需在启动器进程设置 `FACTORYPAD_MOD_DIRECTORY` 指向同一目录。只在内存解析浏览器文本，整包校验后一次切换，不接受 UDP 传入的路径或脚本。常规网页不应每个资源都查游戏。首页响应头 `X-FactoryPad-Web` 为 `mod/版本/校验值`，未载入游戏或老模组使用 `embedded/启动器版本`。若已收到清单但 ZIP 缺失、校验失败或启动器太旧，返回 503 并说明原因，禁止混用两份资源。
 
-玩家从 `Setup-FactoryPad.cmd` 进入。打包时把 `companion/Wizard.ps1` 和 `Helper.ps1` 放进同一个脚本，前者负责单键选择和清屏，后者只管理当前用户的启动器。0 按 A 安装或更新、B 卸载。1 按 A 已装模组、B 读取游戏日志并核对 Write data path，复制前核对打包时嵌入的模组 SHA-256。2 按 A 临时共享、B 登录待机。安装与卸载都用 Y 确认、N 返回。更新先核对原网卡、快捷方式和进程，保留原网络时沿用快捷方式。临时共享用同游戏端口的互斥量通知待机脚本让出监听，游戏退出或按 Q 后释放。
+玩家从 `Setup-FactoryPad.cmd` 进入。打包时把 `companion/Wizard.ps1` 和 `Helper.ps1` 放进同一个脚本，前者负责单键选择和清屏，后者只管理当前用户的启动器。0 按 A 安装或更新、B 卸载。1 按 A 已装模组、B 读取游戏日志并核对 Write data path，复制前核对打包时嵌入的模组 SHA-256。2 按 A 临时共享、B 登录待机。安装与卸载都用 Y 确认、N 返回。更新先核对原网卡、快捷方式和进程，保留原网络时也要把旧版直连 PowerShell 的快捷方式换成 `FactoryPad-SignIn.exe`。这个无窗口程序只接收 IPv4 地址和两个端口，用 `CreateNoWindow` 启动同目录的待机脚本。打包时用 SDK 的 C# 编译器和系统 .NET Framework 编译，校验值写入安装脚本。将来更换该程序时需兼容已发布的旧校验值，避免误拒升级。临时共享用同游戏端口的互斥量通知待机脚本让出监听，游戏退出或按 Q 后释放。
 
 `companion/LanProbe.cs` 使用 Windows IcmpSendEcho2Ex 为每个候选地址指定来源，并发探测 223.5.5.5 和 baidu.com。任一有响应即参与选择，按 192.168、10、172 私网顺序推荐一条。断网也能手动选择。PowerShell 5.1 取数组元素的 Address 属性时要逐项读取，同名的方法会影响判断。
 
@@ -186,7 +186,7 @@ $game = 'C:\Program Files (x86)\Steam\steamapps\common\Factorio\bin\x64\factorio
 
 验证后台开关时先构建并执行 `tools\test-host.ps1`。用 `-Profile base -Pocket -PairingTest -GamePort 34875` 启动独立场景，在第二个终端将 `FP_PS1` 指向发行脚本，`FP_GAME_PORT` 设为 34875，`FP_WEB_PORT` 设为 34946，`FP_FIXTURE` 指向 `agent\temp\pocket-base-34875\script-output\fixture.json`。运行 `node tests\standby.mjs` 检查首次安装引导的 7 个控件（5 段说明和 2 个复制框）、未装启动器时的下载地址、最低兼容版文件名、可复制参数、旧启动器和未上报版本的启动器被拒绝、待机、按钮开关、重开端口、配对和手机状态。ZXing 从真实 GUI 元素的宽度和图片名还原矩阵并解码。该测试不安装快捷方式，不替代实际屏幕扫码验收。 追加 `-NextWebTest` 时测试目录加 `-next-web`，模拟只升级模组，检查只存在于下一版的 JS、原有 LOD、游戏内最低版本提示和真实触屏连接。换成 `-BaselineMod .\dist\factory-pad_0.3.0.zip` 时目录加 `-legacy-web`，检查已发布模组仍可开启内置网页并使用 LOD。两个测试都使用 34875，分开运行。
 
-`powershell.exe -NoProfile -File .\tests\launch.ps1` 模拟游戏启动，在 `agent/temp/helper test` 下的独立目录中安装并替换测试启动器。测试专用端口为 UDP 34971、TCP 34972，仅用本机地址。它会验证网卡优先级、单键返回、日志匹配、错误路径重试、重复复制、带参数的游戏快捷方式、旧进程退出、新进程待机以及卸载清单。测试中拦截删除命令，只记录两个目标，绝不写入真实登录目录。
+`powershell.exe -NoProfile -File .\tests\launch.ps1` 模拟游戏启动，在 `agent/temp/helper test` 下的独立目录中安装并替换测试启动器。测试专用端口为 UDP 34971、TCP 34972，仅用本机地址。它会验证网卡优先级、单键返回、日志匹配、错误路径重试、重复复制、带参数的游戏快捷方式、旧快捷方式迁移、实际从快捷方式进入无窗口待机以及卸载清单。测试中拦截删除命令，只记录快捷方式、启动脚本、登录程序和编码文件，绝不写入真实登录目录。
 
 确认 UDP 34871 空闲。第一个终端运行下列命令。它只启动测试场景，等待显示 `READY isolated Factorio`。
 

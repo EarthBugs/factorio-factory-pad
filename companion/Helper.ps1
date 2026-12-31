@@ -3,7 +3,7 @@
 function Get-PadHelperFiles {
     $dir=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FactoryPad'
     $link=Join-Path ([Environment]::GetFolderPath('Startup')) 'FactoryPad.lnk'
-    return [pscustomobject]@{Dir=$dir;Script=(Join-Path $dir 'Start-FactoryPad.ps1');Link=$link;Codec=(Join-Path $dir 'FactoryPad-webp.dll')}
+    return [pscustomobject]@{Dir=$dir;Script=(Join-Path $dir 'Start-FactoryPad.ps1');Link=$link;Codec=(Join-Path $dir 'FactoryPad-webp.dll');SignIn=(Join-Path $dir 'FactoryPad-SignIn.exe')}
 }
 function Get-PadHelperState {
     $files=Get-PadHelperFiles
@@ -11,7 +11,7 @@ function Get-PadHelperState {
     $options=$null
     $previous=$null
     $paths=@()
-    foreach ($path in $files.Dir,$files.Script,$files.Link,$files.Codec) {
+    foreach ($path in $files.Dir,$files.Script,$files.Link,$files.Codec,$files.SignIn) {
         if (!(Test-Path -LiteralPath $path)) {continue}
         $item=Get-Item -LiteralPath $path -Force
         if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.PSIsContainer -ne ($path -eq $files.Dir)) {
@@ -19,6 +19,10 @@ function Get-PadHelperState {
         }
         if ($path -eq $files.Dir) {continue}
         $paths+=$path
+        if ($path -eq $files.SignIn) {
+            if ((Get-FileHash -LiteralPath $path).Hash -ne '@SIGNINHASH@') {throw "Unknown sign-in launcher. Kept $path"}
+            continue
+        }
         if ($path -eq $files.Codec) {
             if ((Get-FileHash -LiteralPath $path).Hash -ne '188ACFF0CE3DF371CC665ACEB5DB12A76AB26C5BAD717977A96E38C9BFEAC141') {throw "Unknown codec. Kept $path"}
             continue
@@ -33,8 +37,12 @@ function Get-PadHelperState {
         } else {
             $link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
             $pattern='^-NoProfile -WindowStyle Hidden -File "'+[regex]::Escape($files.Script)+'" -Standby -Address ([0-9.]+) -Port (\d+) -GamePort (\d+)$'
-            if ($link.TargetPath -ine (Join-Path $PSHOME 'powershell.exe') -or
-                $link.Arguments -notmatch $pattern) {
+            if ($link.TargetPath -ieq $files.SignIn) {
+                $pattern='^([0-9.]+) (\d+) (\d+)$'
+            } elseif ($link.TargetPath -ine (Join-Path $PSHOME 'powershell.exe')) {
+                throw (Get-PadText "同名快捷方式不属于本启动器，已保留 $path" "Unrecognized shortcut. Kept $path")
+            }
+            if ($link.Arguments -notmatch $pattern) {
                 throw (Get-PadText "同名快捷方式不属于本启动器，已保留 $path" "Unrecognized shortcut. Kept $path")
             }
             $options=$link.Arguments
@@ -70,7 +78,7 @@ function Uninstall-PadHelper {
     $verified=Get-PadHelperState
     if (($old.Paths -join '|') -ne ($verified.Paths -join '|') -or $old.Options -ne $verified.Options -or $old.Version -ne $verified.Version) {throw 'Setup changed. Please retry.'}
     Stop-PadHelper $verified
-    foreach ($path in $verified.Files.Link,$verified.Files.Script,$verified.Files.Codec) {
+    foreach ($path in $verified.Files.Link,$verified.Files.Script,$verified.Files.Codec,$verified.Files.SignIn) {
         if ($verified.Paths -contains $path) {Remove-Item -LiteralPath $path -ErrorAction Stop}
     }
     Show-PadPage (Get-PadText '已卸载登录启动器' 'Sign-in helper removed')
@@ -97,6 +105,10 @@ function Install-PadHelper {
     $dir=$files.Dir
     $dest=$files.Script
     $link=$files.Link
+    $launcher=Join-Path $PSScriptRoot 'FactoryPad-SignIn.exe'
+    if (!(Test-Path -LiteralPath $launcher -PathType Leaf) -or (Get-FileHash -LiteralPath $launcher).Hash -ne '@SIGNINHASH@') {
+        throw (Get-PadText '请完整解压 Windows 安装包，保留 FactoryPad-SignIn.exe。' 'Extract the complete Windows ZIP including FactoryPad-SignIn.exe.')
+    }
     $ip=[ipaddress]::Parse($Address)
     if ($ip.AddressFamily -ne 'InterNetwork' -or $ip.ToString() -ne $Address) {throw 'Invalid address'}
     if ($old.Version -and [version]$old.Version -gt [version]'@VERSION@') {
@@ -113,6 +125,7 @@ function Install-PadHelper {
     if (($old.Paths -join '|') -ne ($verified.Paths -join '|') -or $old.Options -ne $verified.Options -or $old.Version -ne $verified.Version) {throw 'Setup changed. Please retry.'}
     if ($old.Paths.Count) {Stop-PadHelper $old}
     if (!(Test-Path -LiteralPath $dir)) {$null=New-Item -ItemType Directory -Path $dir}
+    if ($launcher -ine $files.SignIn) {Copy-Item -LiteralPath $launcher -Destination $files.SignIn -Force}
     if ($PSCommandPath -ine $dest) {Copy-Item -LiteralPath $PSCommandPath -Destination $dest -Force}
     $source=Join-Path $PSScriptRoot 'FactoryPad-webp.dll'
     if ($source -ine $files.Codec -and (Test-Path -LiteralPath $source) -and
@@ -120,10 +133,11 @@ function Install-PadHelper {
         Copy-Item -LiteralPath $source -Destination $files.Codec -Force
     }
     $argsText='-NoProfile -WindowStyle Hidden -File "'+$dest+'" -Standby -Address '+$Address+' -Port '+$Port+' -GamePort '+$GamePort
-    if ($verified.Options -ne $argsText) {
+    $loginArgs="$Address $Port $GamePort"
+    if ($verified.Options -ne $loginArgs) {
         $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link)
-        $shortcut.TargetPath=Join-Path $PSHOME 'powershell.exe'
-        $shortcut.Arguments=$argsText
+        $shortcut.TargetPath=$files.SignIn
+        $shortcut.Arguments=$loginArgs
         $shortcut.WorkingDirectory=$dir
         $shortcut.Description='FactoryPad · In-game sharing helper'
         $shortcut.Save()

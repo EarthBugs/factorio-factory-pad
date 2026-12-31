@@ -20,7 +20,15 @@ function Quote-PadSource([string]$source) {
 $probe='Add-Type -TypeDefinition '+(Quote-PadSource (Read-PadSource 'companion\LanProbe.cs'))
 $wizard=(Read-PadSource 'companion\Wizard.ps1').Replace('# @LANPROBE@',$probe)
 $wizard=$wizard.Replace('@MODHASH@',(Get-FileHash -LiteralPath $ModZip).Hash)
-$setupCode=(Read-PadSource 'companion\Helper.ps1')+[char]10+$wizard
+# Use the SDK compiler with Windows' built-in .NET Framework runtime.
+$signIn=Join-Path $dist 'FactoryPad-SignIn.exe'
+$framework=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$sdk=(dotnet --list-sdks | Select-Object -Last 1)
+if ($sdk -notmatch '^(\S+) \[(.+)\]$') {throw 'Missing .NET SDK'}
+$csc=Join-Path $Matches[2] "$($Matches[1])\Roslyn\bincore\csc.dll"
+dotnet $csc /nologo /noconfig /nostdlib /deterministic /optimize /target:winexe "/out:$signIn" "/reference:$framework\mscorlib.dll" "/reference:$framework\System.dll" (Join-Path $root 'companion\SignIn.cs') | Out-Host
+if ($LASTEXITCODE) {throw 'Sign-in launcher build failed'}
+$setupCode=(Read-PadSource 'companion\Helper.ps1').Replace('@SIGNINHASH@',(Get-FileHash -LiteralPath $signIn).Hash)+[char]10+$wizard
 $script=(Read-PadSource 'companion\Start-FactoryPad.ps1').Replace('# @SETUP@',$setupCode)
 $code=foreach ($file in 'Target.cs','Game.cs','Stream.cs','SubnetExemptions.cs','Pairing.cs','Server.cs','Standby.cs') { Read-PadSource "companion\$file" }
 $code+=foreach ($file in 'NativeInput.cs','GameWindow.cs','VideoEncoder.cs','VideoPipe.cs','IconLibrary.cs','EntityFrames.cs','Webp.cs','WebAsset.cs','ModWeb.cs') { Read-PadSource "host\$file" }
@@ -51,7 +59,7 @@ Copy-Item -LiteralPath (Join-Path $root 'companion\Setup-FactoryPad.cmd') -Desti
 $buffer=[IO.MemoryStream]::new()
 $zip=[IO.Compression.ZipArchive]::new($buffer,'Create',$true)
 try {
-    $files=@($ModZip,$scriptPath,$webp,$setup,(Join-Path $root 'README.md'),(Join-Path $root 'README.en.md'),(Join-Path $root 'LICENSE'))
+    $files=@($ModZip,$scriptPath,$webp,$signIn,$setup,(Join-Path $root 'README.md'),(Join-Path $root 'README.en.md'),(Join-Path $root 'LICENSE'))
     foreach ($name in 'quickbar','selection','blueprint','machine','circuit','logistic','supply','plans','upgrade','slot','deck','modes','tools','buildings','transport','belts','inserter','reach','requester','decider','power','alerts','surfaces','schedule','guide-train-stop','guide-rail-signal','guide-locomotive','guide-roboport','wire-plan','pole-too-far','wire-ghosts') {
         $files+=Join-Path $root "preview\$name.png"
     }
